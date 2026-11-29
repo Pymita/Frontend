@@ -843,6 +843,8 @@ test('la plataforma factura y recibe abonos desde sus propios módulos de Factur
     const row = page.locator('tr', { hasText: clientName })
     await expect(row).toContainText('Por pagar')
     await expect(row).toContainText('Debe $69.000')
+    // The billing company is the platform's own: under "La mía", not among the customers.
+    await page.getByRole('radio', { name: /^La mía/ }).click()
     await expect(page.locator('tr', { hasText: billerName })).toContainText('Factura la plataforma')
   } finally {
     await request.put(`${API}/platform/companies/${billerId}`, { headers: auth, data: { is_platform_biller: false } })
