@@ -694,7 +694,7 @@ test('la plataforma vincula una empresa como cliente de su empresa que factura y
     await page.locator('.v-data-table-footer__items-per-page .v-select').click()
     await page.getByRole('option', { name: 'Todos' }).click()
     await page.getByRole('button', { name: `Facturar la plataforma con ${billerName}` }).click()
-    await expect(page.getByRole('region', { name: 'Facturación de la plataforma' })).toContainText(`Factura la plataforma: ${billerName}.`)
+    await expect(page.getByRole('region', { name: 'Facturación de la plataforma' })).toContainText(`Salen a nombre de ${billerName}`)
     // The billing company is the platform's own: "La mía", not a customer.
     await expect(page.locator('tr', { hasText: billerName })).toHaveCount(0)
     await page.getByRole('radio', { name: /^La mía/ }).click()
@@ -706,7 +706,7 @@ test('la plataforma vincula una empresa como cliente de su empresa que factura y
     await expect(row).toContainText('Sin vincular')
     await row.getByRole('button', { name: 'Vincular' }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('su cuota de $119.000 en Facturación automática')
+    await expect(dialog).toContainText('su cuota de $119.000')
     await expect(field(page, 'Correo (opcional)').locator('input')).toHaveValue(`gerencia.${stamp}@e2e.test`)
     await field(page, 'Número de documento').locator('input').fill(nit)
     await expect(dialog).toContainText(`DV ${digit}`)
@@ -755,3 +755,97 @@ test('la plataforma vincula una empresa como cliente de su empresa que factura y
     await request.put(`${API}/platform/companies/${billerId}`, { headers: auth, data: { is_platform_biller: false } })
   }
 })
+
+/**
+ * The platform user works its billing in Plataforma itself (12.1): the
+ * tenant's Facturación automática and Cartera, as the billing company,
+ * without signing in as it. With no billing company yet the module asks for
+ * one first.
+ */
+test('la plataforma factura y recibe abonos desde sus propios módulos de Facturación automática y Cartera', async ({ page, request }) => {
+  const token = await apiLogin(request, PLATFORM.email, PLATFORM.password)
+  const auth = { Authorization: `Bearer ${token}` }
+  const stamp = Date.now()
+  const billerName = `Servify Factura E2E ${stamp}`
+  const clientName = `Ferretería E2E ${stamp}`
+  const { nit } = uniqueNit('7')
+
+  const biller = await request.post(`${API}/platform/companies`, {
+    headers: auth,
+    data: { name: billerName, business_type: 'recurring', admin: { name: 'Valentina', email: `factura.${stamp}@e2e.test`, password: 'clave1234' } },
+  })
+  expect(biller.status()).toBe(201)
+  const billerId = (await biller.json()).data.id
+  const client = await request.post(`${API}/platform/companies`, {
+    headers: auth,
+    data: { name: clientName, admin: { name: 'Dueña', email: `ferreteria.${stamp}@e2e.test`, password: 'clave1234' } },
+  })
+  const clientId = (await client.json()).data.id
+  expect((await request.put(`${API}/platform/companies/${clientId}/subscription`, { headers: auth, data: { monthly_price: 119000 } })).status()).toBe(200)
+  // Whatever an earlier test left marked: this one starts without a billing company.
+  const companies = (await (await request.get(`${API}/platform/companies`, { headers: auth })).json()).data
+  for (const company of companies.filter((c: any) => c.is_platform_biller)) {
+    await request.put(`${API}/platform/companies/${company.id}`, { headers: auth, data: { is_platform_biller: false } })
+  }
+
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await loginUI(page, PLATFORM.email, PLATFORM.password)
+
+    // The sidebar has both modules, in the tenant's order, right after Empresas.
+    const items = await page.locator('.v-navigation-drawer .v-list-item-title').allInnerTexts()
+    expect(items.slice(0, 3)).toEqual(['Empresas', 'Facturación automática', 'Cartera'])
+
+    // No billing company yet: one step picks it.
+    await sidebarItem(page, 'Facturación automática').click()
+    await expect(page).toHaveURL(/\/plataforma\/facturacion-automatica$/)
+    await expect(page.getByText('Elige con qué empresa facturas la plataforma')).toBeVisible()
+    await field(page, 'Empresa que factura').click()
+    await pickOption(page, billerName)
+    await page.getByRole('button', { name: 'Facturar con esta empresa' }).click()
+    await expect(page.getByText('Cuotas fijas del mes: factura a todos, a algunos o a uno')).toBeVisible()
+
+    // The company is linked as its customer (Empresas › Vincular), by API to keep it short.
+    const linked = await request.put(`${API}/platform/companies/${clientId}/subscription/billing-customer`, {
+      headers: auth,
+      data: { name: clientName, document_type: 'NIT', document_number: nit },
+    })
+    expect(linked.status(), await linked.text()).toBe(200)
+    await page.reload()
+
+    // Facturar: its cuenta de cobro, from the tenant's own page.
+    const feeRow = page.locator('tr', { hasText: clientName })
+    await expect(feeRow).toContainText('$119.000')
+    await page.getByRole('button', { name: `Editar y facturar a ${clientName}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Facturar solo a esta persona' }).click()
+    await expect(page.getByText('Se generó 1 documento')).toBeVisible()
+    await expect(feeRow).toContainText('CC-1 · Por pagar')
+
+    // Cartera: the tab and the sidebar open Plataforma's Cartera, with no cash shift.
+    await page.getByRole('tab', { name: 'Cartera' }).click()
+    await expect(page).toHaveURL(/\/plataforma\/cartera$/)
+    await expect(page.locator('.v-app-bar-title')).toHaveText('Cartera')
+    await expect(page.getByTestId('cash-open-chip')).toHaveCount(0)
+    const panel = page.locator('.v-expansion-panel', { hasText: clientName })
+    await expect(panel).toContainText('Saldo $119.000')
+    await panel.getByRole('button', { name: 'Registrar abono', exact: true }).click()
+    const dialog = page.getByRole('dialog').filter({ hasText: `Abono de ${clientName}` })
+    await field(page, 'Valor del abono').locator('input').fill('50000')
+    await dialog.getByRole('button', { name: 'Registrar abono' }).click()
+    await expect(dialog).toContainText('Abono registrado en el recibo de caja RC-1 por $50.000')
+    await dialog.getByRole('button', { name: 'Cerrar' }).click()
+    await expect(panel).toContainText('Saldo $69.000')
+
+    // Empresas reads the new balance from the same Cartera.
+    await sidebarItem(page, 'Empresas').click()
+    await page.locator('.v-data-table-footer__items-per-page .v-select').click()
+    await page.getByRole('option', { name: 'Todos' }).click()
+    const row = page.locator('tr', { hasText: clientName })
+    await expect(row).toContainText('Por pagar')
+    await expect(row).toContainText('Debe $69.000')
+    await expect(page.locator('tr', { hasText: billerName })).toContainText('Factura la plataforma')
+  } finally {
+    await request.put(`${API}/platform/companies/${billerId}`, { headers: auth, data: { is_platform_biller: false } })
+  }
+})
+

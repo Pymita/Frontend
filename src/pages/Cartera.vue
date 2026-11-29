@@ -24,7 +24,11 @@
       density="compact"
       class="mb-4">
       Tus facturas y recibos salen solo con el nombre de la empresa.
-      <template v-if="isAdmin">
+      <!-- Plataforma has no Configuración: the billing company's admin completes it. -->
+      <template v-if="platformBilling">
+        Completa el NIT, la dirección y los teléfonos en Configuración › Datos del negocio de la empresa que factura la plataforma, entrando con su usuario.
+      </template>
+      <template v-else-if="isAdmin">
         Completa el NIT, la dirección y los teléfonos en
         <router-link to="/configuracion">Configuración › Datos del negocio</router-link>.
       </template>
@@ -934,6 +938,7 @@ import CustomerSegmentPicker from '../components/CustomerSegmentPicker.vue'
 import DateField from '../components/DateField.vue'
 import MoneyField from '../components/MoneyField.vue'
 import { useReadOnly } from '../composables/useReadOnly'
+import { usePlatformBilling } from '../composables/usePlatformBilling'
 import {
   billingService,
   type CashReceipt,
@@ -977,8 +982,10 @@ import {
 
 const isReadOnly = useReadOnly()
 const authStore = useAuthStore()
+// In Plataforma the operator acts as the billing company's admin (12.1).
+const { active: platformBilling } = usePlatformBilling()
 // Revertir abonos cambia la cartera ya reportada: solo el admin.
-const isAdmin = computed(() => authStore.isAdmin)
+const isAdmin = computed(() => authStore.isAdmin || platformBilling.value)
 const hasAutomaticBilling = computed(() => effectiveFeatures(authStore.user).includes('recurring_billing'))
 // Cancelling is the admin's, only without abonos. An opening balance belongs
 // to Cartera itself; any other document also needs automatic billing (the API
@@ -989,7 +996,9 @@ const canCancel = (doc: ReceivableDocument): boolean => {
 }
 // The abonos are cash of the shift: the register opens with orders or automatic
 // billing, like the API (feature:orders,recurring_billing). Clientes alone has none.
+// Plataforma has no shift of its own: the abonos land in the billing company's.
 const canUseCashRegister = computed(() =>
+  !platformBilling.value &&
   effectiveFeatures(authStore.user).some(feature => feature === 'orders' || feature === 'recurring_billing'),
 )
 const cashPanel = ref<InstanceType<typeof CashRegisterPanel> | null>(null)
@@ -1028,7 +1037,8 @@ const printBlocked = () =>
 
 // A credit sale prints the POS factura of its order's sale, not the monthly
 // template. An opening balance was printed before Servify, by someone else.
-const canPrintSales = computed(() => effectiveFeatures(authStore.user).some(f => f === 'orders' || f === 'reports'))
+// Plataforma reaches only these modules' endpoints, not Pedidos' receipt.
+const canPrintSales = computed(() => !platformBilling.value && effectiveFeatures(authStore.user).some(f => f === 'orders' || f === 'reports'))
 const canPrint = (doc: ReceivableDocument): boolean => {
   if (doc.document_kind === 'opening_balance') return false
   return doc.document_kind !== 'credit_sale' || canPrintSales.value

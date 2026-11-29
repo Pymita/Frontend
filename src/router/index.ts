@@ -1,5 +1,6 @@
 import type { RouteRecordRaw, Router } from 'vue-router'
 import { effectiveFeatures, type Feature } from '../types/auth'
+import { setPlatformBilling } from '../services/api'
 const Dashboard = () => import('../pages/Dashboard.vue')
 const Login = () => import('../pages/Login.vue')
 const Categorias = () => import('../pages/Categorias.vue')
@@ -16,6 +17,7 @@ const Gastos = () => import('../pages/Gastos.vue')
 const FacturacionAutomatica = () => import('../pages/FacturacionAutomatica.vue')
 const Cartera = () => import('../pages/Cartera.vue')
 const Plataforma = () => import('../pages/Plataforma.vue')
+const PlataformaFacturacion = () => import('../pages/PlataformaFacturacion.vue')
 const Empleados = () => import('../pages/Empleados.vue')
 const Kardex = () => import('../pages/Kardex.vue')
 const Finanzas = () => import('../pages/Finanzas.vue')
@@ -220,6 +222,20 @@ export const routes: RouteRecordRaw[] = [
     component: Plataforma,
     meta: { requiresAuth: true, requiresSuperAdmin: true, section: 'companies' }
   },
+  // The tenant's Facturación automática and Cartera, as the platform's billing
+  // company (12.1): same pages, in the tenant's order, after Empresas.
+  {
+    path: '/plataforma/facturacion-automatica',
+    name: 'PlataformaFacturacionAutomatica',
+    component: PlataformaFacturacion,
+    meta: { requiresAuth: true, requiresSuperAdmin: true, platformBilling: true, module: 'billing' }
+  },
+  {
+    path: '/plataforma/cartera',
+    name: 'PlataformaCartera',
+    component: PlataformaFacturacion,
+    meta: { requiresAuth: true, requiresSuperAdmin: true, platformBilling: true, module: 'cartera' }
+  },
   {
     path: '/plataforma/vendedores',
     name: 'PlataformaVendedores',
@@ -309,6 +325,8 @@ export const setupRouterGuards = (router: any) => {
       next()
     }
   })
+
+  router.afterEach((to: any) => setPlatformBilling(to.meta.platformBilling === true))
 }
 
 // Every merge redeploys the web and the previous build's chunks disappear: a

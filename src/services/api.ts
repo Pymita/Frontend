@@ -15,12 +15,28 @@ const config: ApiRequestConfig = {
 
 const api = axios.create(config)
 
+/**
+ * Plataforma's Facturación automática and Cartera call the tenant's endpoints
+ * as the platform's billing company: the router turns this on for their
+ * routes only, and the API accepts the header only from a platform account
+ * and only on those modules' endpoints (DEVELOPMENT.md 12.1, 6).
+ */
+export const PLATFORM_BILLING_HEADER = 'X-Platform-Billing'
+let platformBilling = false
+export const setPlatformBilling = (on: boolean): void => {
+  platformBilling = on
+}
+
 // Interceptor para agregar token de autenticación
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('auth_token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
+    }
+    // The panel's own endpoints (/platform/*) never run as a company.
+    if (platformBilling && !config.url?.startsWith('/platform/')) {
+      config.headers[PLATFORM_BILLING_HEADER] = '1'
     }
     return config
   },
