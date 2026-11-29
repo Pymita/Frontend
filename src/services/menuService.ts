@@ -2,6 +2,14 @@ import api from './api';
 import type { VariantGroup, Variant } from './variantsService';
 import type { PriceListMode } from './productsService';
 import type { PriceOption } from '@/utils/orderLines';
+import type { PriceListOverride } from './ordersService';
+
+/** An active list the seller may choose for the whole order, with who it is for. */
+export interface OrderPriceList {
+  id: number;
+  name: string;
+  description: string | null;
+}
 
 export interface Category {
   id: number;
@@ -112,21 +120,37 @@ export const categoriesService = {
 
   /**
    * The waiters' menu priced for an order's customer: `price` is what the
-   * API will charge that customer (its price list's, else the base price),
-   * and `priceList` names the list, or null.
+   * API will charge that customer (the list chosen for the order, else its
+   * price list's, else the base price), and `priceList` names the list, or
+   * null. `customerPriceList` is the customer's own list and `priceLists`
+   * the active lists the user may choose for the order (empty without
+   * "Cambiar precio en pedidos").
    */
-  async getOrderMenu({ withHidden = false, customerId = null }: { withHidden?: boolean; customerId?: number | null } = {}): Promise<{
+  async getOrderMenu({ withHidden = false, customerId = null, priceListOverride = null }: {
+    withHidden?: boolean;
+    customerId?: number | null;
+    priceListOverride?: PriceListOverride;
+  } = {}): Promise<{
     categories: MenuCategoryNode[];
     priceList: { id: number; name: string } | null;
+    customerPriceList: { id: number; name: string } | null;
+    priceLists: OrderPriceList[];
   }> {
-    const params: Record<string, number> = {};
+    const params: Record<string, number | string> = {};
     if (withHidden) params.with_hidden = 1;
     if (customerId) params.customer_id = customerId;
-    const response = await api.get<ApiResponse<MenuCategoryNode[]> & { price_list?: { id: number; name: string } | null }>(
-      '/menu/categories',
-      { params },
-    );
-    return { categories: response.data.data, priceList: response.data.price_list ?? null };
+    if (priceListOverride !== null) params.price_list_override = priceListOverride;
+    const response = await api.get<ApiResponse<MenuCategoryNode[]> & {
+      price_list?: { id: number; name: string } | null;
+      customer_price_list?: { id: number; name: string } | null;
+      price_lists?: OrderPriceList[];
+    }>('/menu/categories', { params });
+    return {
+      categories: response.data.data,
+      priceList: response.data.price_list ?? null,
+      customerPriceList: response.data.customer_price_list ?? null,
+      priceLists: response.data.price_lists ?? [],
+    };
   },
 
   async getById(id: number): Promise<Category> {

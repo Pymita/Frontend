@@ -21,16 +21,46 @@
 
     <!-- Catálogo: un clic agrega una unidad -->
     <v-col cols="12" md="7">
-      <!-- The customer buys at a price list: the prices below are that list's. -->
+      <!--
+        The customer buys at a price list: the prices below are that list's.
+        With "Cambiar precio en pedidos" it also says the base prices and
+        lets the seller choose another list for the whole order.
+      -->
       <v-alert
-        v-if="priceList"
+        v-if="priceList || priceLists"
         type="info"
         variant="tonal"
         density="compact"
         icon="mdi-tag-multiple"
         class="mb-2"
       >
-        Precios de la lista «{{ priceList }}»
+        <div class="d-flex align-center flex-wrap ga-2">
+          <span class="flex-grow-1">{{ priceList ? `Precios de la lista «${priceList}»` : BASE_PRICES_BANNER }}</span>
+          <v-menu v-if="priceLists" location="bottom end">
+            <template #activator="{ props: menuProps }">
+              <v-btn
+                v-bind="menuProps"
+                size="small"
+                variant="text"
+                append-icon="mdi-chevron-down"
+                aria-label="Cambiar la lista de precios del pedido"
+              >
+                Cambiar
+              </v-btn>
+            </template>
+            <v-list density="compact" class="py-0" aria-label="Lista de precios del pedido">
+              <v-list-item
+                v-for="option in listChoices"
+                :key="String(option.value)"
+                :title="option.title"
+                :subtitle="option.subtitle"
+                :active="option.value === (priceListChoice ?? null)"
+                color="primary"
+                @click="$emit('choose-list', option.value)"
+              />
+            </v-list>
+          </v-menu>
+        </div>
       </v-alert>
       <v-text-field
         v-model="search"
@@ -244,7 +274,9 @@
 import { lineQuantity, money, quantityStep } from '@/utils/money'
 import MoneyField from './MoneyField.vue'
 import { computed, ref, watch } from 'vue';
-import type { MenuCategoryNode } from '@/services/menuService';
+import type { MenuCategoryNode, OrderPriceList } from '@/services/menuService';
+import type { PriceListOverride } from '@/services/ordersService';
+import { BASE_PRICE_OPTION, BASE_PRICES_BANNER, customerPriceListOption } from '@/utils/labels';
 import { fractionUnitOf, guestLabel, guestsIn, lineTotal, priceOf, priceOptionTitle, type PickedLine, type PriceOption } from '@/utils/orderLines';
 
 const props = defineProps<{
@@ -256,8 +288,17 @@ const props = defineProps<{
   existingGuests?: number;
   /** Nombres de las personas (número→nombre); sin nombre se muestra "Persona N". */
   guestNames?: Record<number, string>;
-  /** The price list the menu is priced at (the order's customer's), or null: the base prices. */
+  /** The price list the menu is priced at (the order's, else its customer's), or null: the base prices. */
   priceList?: string | null;
+  /**
+   * The active lists the seller may choose for the whole order; only with
+   * "Cambiar precio en pedidos" (undefined: the banner only informs).
+   */
+  priceLists?: OrderPriceList[];
+  /** The order's choice: null follows the customer's list. */
+  priceListChoice?: PriceListOverride;
+  /** The customer's own list, for "Lista del cliente (X)". */
+  customerPriceList?: string | null;
   /** "Cambiar precio en pedidos": each line's price can be typed (the API checks it again). */
   canEditPrices?: boolean;
 }>();
@@ -271,7 +312,15 @@ const emit = defineEmits<{
   price: [line: PickedLine, price: number];
   /** One of the product's list prices, picked for this line. */
   pick: [line: PickedLine, option: PriceOption];
+  /** Another list for the whole order: its automatic lines take it. */
+  'choose-list': [choice: PriceListOverride];
 }>();
+
+const listChoices = computed(() => [
+  { value: null as PriceListOverride, title: customerPriceListOption(props.customerPriceList ?? null), subtitle: 'Automático por cliente o segmento' },
+  { value: 'base' as PriceListOverride, title: BASE_PRICE_OPTION, subtitle: undefined as string | undefined },
+  ...(props.priceLists ?? []).map(list => ({ value: list.id as PriceListOverride, title: list.name, subtitle: list.description ?? undefined })),
+]);
 
 // A select cannot hold null as a value: the base price is 0, never a list id.
 const BASE = 0;

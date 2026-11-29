@@ -1207,7 +1207,11 @@
             :selection="nuevoPedido.items"
             :guest-names="nuevoPedido.guest_names"
             :price-list="menuPriceList"
+            :price-lists="canChangePrices ? menuPriceLists : undefined"
+            :price-list-choice="nuevoPedido.price_list_override"
+            :customer-price-list="menuCustomerPriceList"
             :can-edit-prices="canChangePrices"
+            @choose-list="elegirListaNuevo"
             @add="agregarAlPedido"
             @remove="quitarDelPedido"
             @quantity="fijarCantidad"
@@ -1257,7 +1261,11 @@
             :existing-guests="guestsOf(selectedOrder)"
             :guest-names="agregarGuestNames"
             :price-list="menuPriceList"
+            :price-lists="canChangePrices ? menuPriceLists : undefined"
+            :price-list-choice="selectedOrder?.price_list_override ?? null"
+            :customer-price-list="menuCustomerPriceList"
             :can-edit-prices="canChangePrices"
+            @choose-list="elegirListaPedido"
             @price="setLinePrice"
             @pick="pickLinePrice"
             @add="(item: any, guest: number | null) => agregarASeleccion(itemsParaAgregar, item, guest)"
@@ -1367,7 +1375,7 @@ import DateField from '../components/DateField.vue'
 import MoneyField from '../components/MoneyField.vue'
 import ProductPicker from '../components/ProductPicker.vue'
 import CustomerPicker from '../components/CustomerPicker.vue'
-import { categoriesService, type MenuCategoryNode } from '@/services/menuService';
+import { categoriesService, type MenuCategoryNode, type OrderPriceList } from '@/services/menuService';
 import { tablesService } from '@/services/tablesService';
 import { reservedTableLabel, taxLineLabel } from '@/utils/labels';
 import { effectiveFeatures } from '@/types/auth';
@@ -1391,7 +1399,7 @@ import {
 import { startTicketPrint, ticketColumns, type TicketPrint } from '@/utils/ticketPrinter';
 import { PAGE_SIZE_OPTIONS, useServerPage } from '@/composables/useServerPage';
 import type { PageQuery, PaginatedResponse } from '@/types/api';
-import type { OrderGuest } from '@/services/ordersService';
+import type { OrderGuest, PriceListOverride } from '@/services/ordersService';
 
 // El plano del salón monta esta misma página para una mesa: se gestiona el
 // pedido ahí sin duplicar la lógica de cobro, productos y descuentos.
@@ -1497,8 +1505,11 @@ const guestOptions = computed(() => {
 const nuevoPedidoDialog = ref(false);
 const agregarItemsDialog = ref(false);
 const menu = ref<MenuCategoryNode[]>([]);
-/** The price list the menu above is priced at (the order's customer's), or null. */
+/** The price list the menu above is priced at (the order's, else its customer's), or null. */
 const menuPriceList = ref<string | null>(null);
+/** The customer's own list and the lists the seller may choose for the order (7.13). */
+const menuCustomerPriceList = ref<string | null>(null);
+const menuPriceLists = ref<OrderPriceList[]>([]);
 const loadingMenu = ref(false);
 const mesasDisponibles = ref<any[]>([]);
 const itemsParaAgregar = ref<PickedLine[]>([]);
@@ -1511,6 +1522,8 @@ const nuevoPedido = ref({
   guest_names: {} as Record<number, string>,
   time_billing: 'table' as TimeBilling,
   time_players: null as number | null,
+  /** The list chosen for the whole order; null: the customer's. */
+  price_list_override: null as PriceListOverride,
 });
 
 /** A count of players the API takes: a whole number from 1 to 50. */
@@ -2569,7 +2582,7 @@ const openEditItemDialog = (order: Order, item: OrderItem) => {
   };
   editItemDialog.value = true;
   // Its list prices, when the product lets the seller pick them.
-  if (!menu.value.length) cargarCatalogo(order.customer_id ?? null);
+  if (!menu.value.length) cargarCatalogo(order.customer_id ?? null, order.price_list_override ?? null);
 };
 
 const guardarItem = async () => {
@@ -2621,16 +2634,18 @@ const eliminarItem = async () => {
 // El menú y las mesas se cargan al abrir un diálogo, no al entrar a la página.
 // The waiters' menu: it opens without the Menú permission and its `price` is
 // what the order charges; with the categories hidden only from the app.
-// Priced for the order's customer: its price list, else the base prices.
-const cargarCatalogo = async (customerId: number | null = null) => {
+// Priced for the order: the list chosen for it, else its customer's, else the base prices.
+const cargarCatalogo = async (customerId: number | null = null, priceListOverride: PriceListOverride = null) => {
   loadingMenu.value = true;
   try {
     const [priced, mesas] = await Promise.all([
-      categoriesService.getOrderMenu({ withHidden: true, customerId }),
+      categoriesService.getOrderMenu({ withHidden: true, customerId, priceListOverride }),
       tablesService.getAvailable().catch(() => []),
     ]);
     menu.value = priced.categories;
     menuPriceList.value = priced.priceList?.name ?? null;
+    menuCustomerPriceList.value = priced.customerPriceList?.name ?? null;
+    menuPriceLists.value = priced.priceLists;
     mesasDisponibles.value = mesas;
   } catch (error) {
     showMessage(errorMessage(error, 'No fue posible cargar el menú. Inténtalo de nuevo.'), 'error');
@@ -2648,6 +2663,7 @@ const openNuevoPedidoDialog = () => {
     guest_names: {},
     time_billing: 'table',
     time_players: null,
+    price_list_override: null,
   };
   nuevoPedidoDialog.value = true;
   cargarCatalogo();
@@ -2657,9 +2673,31 @@ const openNuevoPedidoDialog = () => {
 const allMenuItems = (nodes: MenuCategoryNode[]): any[] => nodes.flatMap(node => [...node.items, ...allMenuItems(node.children)]);
 watch(() => nuevoPedido.value.customer_id, async customerId => {
   if (!nuevoPedidoDialog.value) return;
-  await cargarCatalogo(customerId);
+  await cargarCatalogo(customerId, nuevoPedido.value.price_list_override);
   repriceLines(nuevoPedido.value.items, allMenuItems(menu.value));
 });
+
+// Another list for the whole order: the same repricing, sent with the order.
+const elegirListaNuevo = async (choice: PriceListOverride) => {
+  nuevoPedido.value.price_list_override = choice;
+  await cargarCatalogo(nuevoPedido.value.customer_id, choice);
+  repriceLines(nuevoPedido.value.items, allMenuItems(menu.value));
+};
+
+// An open order changes list right away: the API reprices its lines not
+// charged, typed or picked, and the ones being added follow it.
+const elegirListaPedido = async (choice: PriceListOverride) => {
+  if (!selectedOrder.value) return;
+  try {
+    selectedOrder.value = await ordersService.update(selectedOrder.value.id, { price_list_override: choice });
+    await cargarCatalogo(selectedOrder.value.customer_id ?? null, choice);
+    repriceLines(itemsParaAgregar.value, allMenuItems(menu.value));
+    showMessage('Lista de precios del pedido cambiada');
+    loadOrders();
+  } catch (error) {
+    showMessage(errorMessage(error, 'No fue posible cambiar la lista de precios. Inténtalo de nuevo.'), 'error');
+  }
+};
 
 const agregarAlPedido = (item: any, guest: number | null) => addLine(nuevoPedido.value.items, item, guest);
 const quitarDelPedido = (line: PickedLine) => removeLine(nuevoPedido.value.items, line.menu_item_id, line.guest_number);
@@ -2699,6 +2737,8 @@ const crearPedido = async () => {
       customer_id: nuevoPedido.value.customer_id ?? undefined,
       notes: nuevoPedido.value.notes || undefined,
       items: nuevoPedido.value.items.map(linePayload),
+      // Only a choice travels: without it the API applies the customer's list.
+      ...(nuevoPedido.value.price_list_override !== null ? { price_list_override: nuevoPedido.value.price_list_override } : {}),
       guest_names: Object.keys(nuevoPedido.value.guest_names).length ? nuevoPedido.value.guest_names : undefined,
       ...(opensByTime.value ? { time_billing: nuevoPedido.value.time_billing } : {}),
       ...(byPerson ? { time_players: nuevoPedido.value.time_players } : {}),
@@ -2727,7 +2767,7 @@ const openAgregarItemsDialog = (order: Order) => {
   itemsParaAgregar.value = [];
   agregarGuestNames.value = { ...(order.guest_names ?? {}) };
   agregarItemsDialog.value = true;
-  cargarCatalogo(order.customer_id ?? null);
+  cargarCatalogo(order.customer_id ?? null, order.price_list_override ?? null);
 };
 
 // En un pedido abierto el renombrado se guarda al momento (el pedido ya existe).

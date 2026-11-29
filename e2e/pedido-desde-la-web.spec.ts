@@ -849,6 +849,8 @@ test('sin el permiso Cambiar precio en pedidos el vendedor no escribe precios; c
   await dialog.getByRole('textbox', { name: /Buscar producto/ }).fill(product)
   await dialog.getByText(product, { exact: true }).click()
   await expect(dialog.getByRole('button', { name: `Cambiar el precio de ${product}` })).toHaveCount(0)
+  // Nor another list for the whole order: the banner only informs.
+  await expect(dialog.getByRole('button', { name: 'Cambiar la lista de precios del pedido' })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
 
   // The admin grants it; on the next sign-in the seller changes the price.
@@ -1041,4 +1043,76 @@ test('el vendedor elige en el pedido el precio de una lista del producto, sin el
 
   const orders = (await (await request.get(`${API}/orders?customer_id=${customerId}`, { headers: auth })).json()).data
   expect(orders[0].items.map((item: any) => [item.unit_price, item.price_list_name, item.price_picked, item.price_changed])).toEqual([[5000, null, true, false]])
+})
+
+/**
+ * "Precios de la lista" is not only the customer's: with "Cambiar precio en
+ * pedidos" the seller chooses the base prices or another list for the whole
+ * order from the banner, the lines added take it, and an open order changes
+ * it from Agregar productos.
+ */
+test('quien tiene el permiso elige otra lista de precios para todo el pedido desde el aviso', async ({ page, request }) => {
+  const token = await apiLogin(request, ADMIN.email, ADMIN.password)
+  const auth = { Authorization: `Bearer ${token}` }
+  const stamp = Date.now()
+  const product = `Cebolla larga ${stamp}`
+  const zone = await priceListForZone(request, auth, stamp, product, 5000, 4200)
+  const special = `Especial ${stamp}`
+  const list = await request.post(`${API}/price-lists`, { headers: auth, data: { name: special, description: 'Clientes de la feria' } })
+  expect(list.status(), await list.text()).toBe(201)
+  const specialId = (await list.json()).data.id
+  expect((await request.put(`${API}/price-lists/${specialId}/items`, { headers: auth, data: { items: [{ product_id: zone.productId, price: 3900 }] } })).ok()).toBeTruthy()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginUI(page, ADMIN.email, ADMIN.password)
+  await page.goto('/pedidos')
+  await page.getByRole('button', { name: 'Nuevo pedido' }).click()
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Nuevo pedido' })
+  // Without a customer yet: the base prices, and the banner already offers the change.
+  await expect(dialog.getByText('Precios base', { exact: true })).toBeVisible()
+  const customerBox = dialog.getByRole('combobox', { name: 'Cliente' })
+  await customerBox.click()
+  await expect(page.getByRole('option').nth(1)).toBeVisible()
+  await customerBox.fill(zone.inZone)
+  await page.getByRole('option', { name: new RegExp(zone.inZone) }).click()
+  await expect(dialog.getByText(`Precios de la lista «${zone.list}»`)).toBeVisible()
+  await dialog.getByRole('textbox', { name: /Buscar producto/ }).fill(product)
+  await dialog.getByText(product, { exact: true }).click()
+  await expect(dialog.getByText('Total: $4.200')).toBeVisible()
+
+  const change = dialog.getByRole('button', { name: 'Cambiar la lista de precios del pedido' })
+  await change.click()
+  const choices = page.getByLabel('Lista de precios del pedido')
+  await expect(choices.getByText(`Lista del cliente (${zone.list})`)).toBeVisible()
+  await expect(choices.getByText('Clientes de la feria')).toBeVisible()
+  await choices.getByText('Precio base', { exact: true }).click()
+  await expect(dialog.getByText('Precios base', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Total: $5.000')).toBeVisible()
+
+  await change.click()
+  await choices.getByText(special, { exact: true }).click()
+  await expect(dialog.getByText(`Precios de la lista «${special}»`)).toBeVisible()
+  await expect(dialog.getByText('Total: $3.900')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Crear pedido' }).click()
+  await expect(page.getByText('Pedido creado')).toBeVisible()
+
+  const orders = async () => (await (await request.get(`${API}/orders?customer_id=${zone.customerId}`, { headers: auth })).json()).data
+  const [created] = await orders()
+  expect([created.price_list_override, created.price_list_override_name]).toEqual([specialId, special])
+  expect(created.items.map((item: any) => [Number(item.unit_price), item.price_list_name])).toEqual([[3900, special]])
+
+  // On the open order: back to the customer's list, which reprices what it has.
+  const row = page.locator('tbody tr', { hasText: zone.inZone })
+  await expect(row).toContainText('$3.900')
+  await row.locator('.mdi-chevron-down').click()
+  await page.getByRole('button', { name: 'Agregar productos' }).click()
+  const adding = page.getByRole('dialog').filter({ hasText: 'Agregar productos al pedido' })
+  await expect(adding.getByText(`Precios de la lista «${special}»`)).toBeVisible()
+  await adding.getByRole('button', { name: 'Cambiar la lista de precios del pedido' }).click()
+  await choices.getByText(`Lista del cliente (${zone.list})`).click()
+  await expect(page.getByText('Lista de precios del pedido cambiada')).toBeVisible()
+  await expect(adding.getByText(`Precios de la lista «${zone.list}»`)).toBeVisible()
+  await expect(row).toContainText('$4.200')
+  const [repriced] = await orders()
+  expect([repriced.price_list_override, Number(repriced.total)]).toEqual([null, 4200])
 })
