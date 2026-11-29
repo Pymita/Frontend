@@ -21,7 +21,11 @@
       density="compact"
       class="mb-4">
       Tus facturas y recibos salen solo con el nombre de la empresa.
-      <template v-if="isAdmin">
+      <!-- Plataforma has no Configuración: the billing company's admin completes it. -->
+      <template v-if="platformBilling">
+        Completa el NIT, la dirección y los teléfonos en Configuración › Datos del negocio de la empresa que factura la plataforma, entrando con su usuario.
+      </template>
+      <template v-else-if="isAdmin">
         Completa el NIT, la dirección y los teléfonos en
         <router-link to="/configuracion">Configuración › Datos del negocio</router-link>.
       </template>
@@ -30,7 +34,7 @@
 
     <v-tabs v-model="activeTab" color="primary" class="mb-4">
       <v-tab value="facturar"><v-icon start>mdi-file-document-multiple</v-icon>Facturar</v-tab>
-      <v-tab to="/cartera"><v-icon start>mdi-wallet</v-icon>Cartera</v-tab>
+      <v-tab :to="pathTo('/cartera')"><v-icon start>mdi-wallet</v-icon>Cartera</v-tab>
       <v-tab value="clientes"><v-icon start>mdi-account-group</v-icon>Clientes</v-tab>
     </v-tabs>
 
@@ -271,6 +275,11 @@
 
       <!-- ===== Clientes ===== -->
       <v-window-item value="clientes">
+        <!-- A company becomes a customer from its row in Empresas, started from its own data (12.1). -->
+        <v-alert v-if="platformBilling" type="info" variant="tonal" density="compact" class="mb-4">
+          Cada empresa entra aquí como cliente con <strong>Vincular</strong> en la columna Cartera de
+          <router-link to="/plataforma">Empresas</router-link>: se crea con sus datos y su cuota mensual.
+        </v-alert>
         <v-card>
           <v-card-text>
             <v-row dense align="center">
@@ -605,6 +614,7 @@ import CustomerSegmentPicker from '../components/CustomerSegmentPicker.vue'
 import DateField from '../components/DateField.vue'
 import MoneyField from '../components/MoneyField.vue'
 import { useReadOnly } from '../composables/useReadOnly'
+import { usePlatformBilling } from '../composables/usePlatformBilling'
 import {
   billingService,
   type Customer,
@@ -638,7 +648,9 @@ import {
 
 const isReadOnly = useReadOnly()
 const authStore = useAuthStore()
-const isAdmin = computed(() => authStore.isAdmin)
+// In Plataforma the operator acts as the billing company's admin (12.1).
+const { active: platformBilling, pathTo } = usePlatformBilling()
+const isAdmin = computed(() => authStore.isAdmin || platformBilling.value)
 
 const activeTab = ref<'facturar' | 'clientes'>('facturar')
 

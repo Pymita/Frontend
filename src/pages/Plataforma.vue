@@ -92,14 +92,18 @@
             <v-icon class="text-medium-emphasis">mdi-receipt-text-outline</v-icon>
             <span class="text-body-2">
               <template v-if="billerCompany">
-                Factura la plataforma: <strong>{{ billerCompany.name }}</strong>.
+                Las cuotas, cuentas de cobro, abonos y recibos de caja de cada empresa se manejan aquí, en
+                <router-link to="/plataforma/facturacion-automatica">Facturación automática</router-link> y
+                <router-link to="/plataforma/cartera">Cartera</router-link>.
                 <span class="text-medium-emphasis">
-                  Cada empresa es un cliente suyo: sus cuotas, cuentas de cobro, abonos y recibos de caja se manejan en
-                  Facturación automática y Cartera de {{ billerCompany.name }}, con tu usuario de esa empresa.
+                  Salen a nombre de <strong>{{ billerCompany.name }}</strong> (la fila marcada "Factura la plataforma"): esa es
+                  la empresa que factura, no un cliente. Vincula cada empresa en la columna Cartera.
                 </span>
               </template>
               <span v-else class="text-medium-emphasis">
-                Ninguna empresa factura la plataforma: marca la tuya con el botón de recibo en su fila (necesita Facturación automática).
+                Todavía no eliges con qué empresa facturas: hazlo en
+                <router-link to="/plataforma/facturacion-automatica">Facturación automática</router-link>
+                o con el botón de recibo en su fila (necesita Facturación automática).
               </span>
             </span>
           </div>
@@ -1296,9 +1300,9 @@
         <v-card-title class="text-wrap">Vincular {{ linkTarget.name }}</v-card-title>
         <v-card-text>
           <p class="text-body-2 mb-3">
-            La empresa queda como cliente de {{ billerCompany?.name }}. Si ya existe un cliente con este documento, se usa ese;
-            si no, se crea en Clientes con estos datos<template v-if="linkTarget.subscription?.monthly_price">
-            y su cuota de {{ money(linkTarget.subscription.monthly_price) }} en Facturación automática</template>.
+            La empresa queda como cliente en Facturación automática y Cartera. Si ya existe un cliente con este documento, se usa ese;
+            si no, se crea con estos datos<template v-if="linkTarget.subscription?.monthly_price">
+            y su cuota de {{ money(linkTarget.subscription.monthly_price) }}</template>.
           </p>
           <v-form ref="linkForm" @submit.prevent="saveLink">
             <v-text-field v-model="linkData.name" label="Nombre o razón social" :rules="[(v: string) => !!v.trim() || 'Escribe el nombre']" />
