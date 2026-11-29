@@ -95,6 +95,13 @@ export interface CompanyDeletionPlan {
   last_exported_at: string | null
   /** Hay una copia de los últimos 7 días */
   recent_export: boolean
+  /** Borrar definitivamente: la empresa también, solo sin registros que la ley obliga a guardar */
+  purge: {
+    /** Por qué no se puede (plantilla, factura la plataforma, registros que se guardan 10 años), o null */
+    refusal: string | null
+    /** Los registros que la ley obliga a guardar, con su conteo ("3 ventas") */
+    retained: { key: string; count: number; label: string }[]
+  }
 }
 
 export interface DeleteCompanyPayload {
@@ -103,6 +110,8 @@ export interface DeleteCompanyPayload {
   /** El negocio pidió la eliminación: no esperar 90 días */
   now?: boolean
   without_export?: boolean
+  /** Borrar definitivamente la empresa (sin nada que la ley obligue a guardar) */
+  purge?: boolean
 }
 
 export interface CompanyDeletionSummary {

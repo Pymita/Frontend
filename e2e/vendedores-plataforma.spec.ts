@@ -236,6 +236,9 @@ test('una cuenta de prueba no cuenta en Novedades ni en Ventas hasta marcarla co
 
   await page.getByRole('button', { name: `Marcar ${name} como cuenta de prueba` }).click()
   await expect(page.getByText(`"${name}" quedó como cuenta de prueba: ya no cuenta en Novedades, Ventas ni comisiones.`)).toBeVisible()
+  // It leaves the real customers for "De prueba".
+  await expect(row).toHaveCount(0)
+  await page.getByRole('radio', { name: /^De prueba/ }).click()
   await expect(row.getByText('Cuenta de prueba')).toBeVisible()
   await expect(listed).toHaveCount(0)
   await expect(news.getByText(/cuentas? de prueba no cuentan?\./)).toBeVisible()
@@ -249,6 +252,8 @@ test('una cuenta de prueba no cuenta en Novedades ni en Ventas hasta marcarla co
   await sidebarItem(page, 'Empresas').click()
   await page.getByRole('button', { name: `Marcar ${name} como cliente real` }).click()
   await expect(page.getByText(`"${name}" volvió a contar como cliente real.`)).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('radio', { name: /^Reales/ }).click()
   await expect(row.getByText('Cuenta de prueba')).toHaveCount(0)
   // Coming back from Ventas mounts the view again, with its panels closed.
   await news.getByRole('button', { name: /Empresas nuevas/ }).click()
@@ -333,7 +338,7 @@ test('nueva empresa marca los campos obligatorios desde que se abre', async ({ p
 /**
  * "Eliminar empresa": una empresa que se fue se borra desde el panel con las
  * reglas de tenant:delete. Desactivada, con su copia descargada y su código
- * escrito; una activa tiene el botón apagado y dice por qué.
+ * escrito. Como nunca vendió, después se puede borrar del todo.
  */
 test('eliminar una empresa desactivada después de descargar su copia', async ({ page, request }) => {
   const token = await apiLogin(request, PLATFORM.email, PLATFORM.password)
@@ -363,19 +368,13 @@ test('eliminar una empresa desactivada después de descargar su copia', async ({
 
   await loginUI(page, PLATFORM.email, PLATFORM.password)
 
-  // Active: the button is there, off, and its tooltip says what to do.
-  const activeButton = page.getByRole('button', { name: `Eliminar la empresa ${staying.name}` })
-  await expect(activeButton).toBeDisabled()
-  const activator = activeButton.locator('xpath=..')
-  await activator.hover()
-  const tooltip = page.locator(`#${await activator.getAttribute('aria-describedby')}`)
-  await expect(tooltip).toBeVisible()
-  await expect(tooltip).toHaveText('Desactívala primero para poder eliminarla')
-
   const row = page.locator('tr', { hasText: leaving.name })
   await expect(row.getByText('Inactiva', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: `Eliminar la empresa ${leaving.name}` }).click()
   const dialog = page.getByRole('dialog').filter({ hasText: `Eliminar ${leaving.name}` })
+  // It never sold: borrarla del todo comes first; the business that left gets its data deleted.
+  await expect(dialog.getByLabel('Borrarla definitivamente, con la empresa')).toBeChecked()
+  await dialog.getByLabel('Eliminar sus datos y conservar la empresa').check()
   await expect(dialog.getByText('Lo que se borra')).toBeVisible()
   const planCount = (label: string) =>
     dialog.locator('tr').filter({ has: page.getByRole('cell', { name: label, exact: true }) }).getByRole('cell').nth(1)
@@ -384,7 +383,7 @@ test('eliminar una empresa desactivada después de descargar su copia', async ({
   await expect(dialog.getByText('Aún no has descargado una copia.')).toBeVisible()
 
   // Its trial ends in 15 days: only the business's request skips the 90 days.
-  const remove = dialog.getByRole('button', { name: 'Eliminar definitivamente' })
+  const remove = dialog.getByRole('button', { name: 'Eliminar sus datos' })
   const confirm = dialog.getByLabel(`Escribe ${leaving.slug} para confirmar`)
   await confirm.fill(leaving.slug)
   await expect(remove).toBeDisabled()
@@ -417,10 +416,28 @@ test('eliminar una empresa desactivada después de descargar su copia', async ({
     page.getByText(`Se eliminaron los datos de "${leaving.name}". Quedan la empresa desactivada, su suscripción, sus pagos y sus ventas.`),
   ).toBeVisible()
   await expect(dialog).toHaveCount(0)
+  // Out of the real customers, into its own view.
+  await expect(row).toHaveCount(0)
+  await expect(page.locator('tr', { hasText: staying.name }).getByText('Activa', { exact: true })).toBeVisible()
+  await page.getByRole('radio', { name: /^Datos eliminados/ }).click()
   await expect(row.getByText('Datos eliminados', { exact: true })).toBeVisible()
   await expect(row.getByText('Inactiva', { exact: true })).toHaveCount(0)
   await expect(row).toContainText('0 usuarios')
-  await expect(page.locator('tr', { hasText: staying.name }).getByText('Activa', { exact: true })).toBeVisible()
+
+  // Nothing of it is kept by law (it never paid nor sold): it can go away whole.
+  await row.getByRole('button', { name: `Eliminar la empresa ${leaving.name}` }).click()
+  await expect(dialog.getByText('No le quedan datos por eliminar')).toHaveCount(0)
+  await expect(dialog.getByText('no hay nada que la ley obligue a guardar')).toBeVisible()
+  await expect(planCount('Suscripción')).toHaveText('1')
+  await expect(planCount('Venta de Servify (el alta)')).toHaveText('1')
+  const purge = dialog.getByRole('button', { name: 'Borrar definitivamente' })
+  await expect(purge).toBeDisabled()
+  await confirm.fill(leaving.slug)
+  await purge.click()
+  await expect(page.getByText(`Se borró "${leaving.name}" definitivamente. Su código "${leaving.slug}" y su nombre quedan libres.`)).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('radio', { name: /^Todas/ }).click()
+  await expect(row).toHaveCount(0)
 
   // Its admin no longer exists.
   const login = await request.post(`${API}/auth/login`, {
@@ -429,6 +446,101 @@ test('eliminar una empresa desactivada después de descargar su copia', async ({
   })
   expect(login.status()).toBe(422)
   expect((await login.json()).message).toBe('Correo, usuario o contraseña incorrectos.')
+})
+
+/**
+ * Empresas muestra por defecto los clientes reales; las de prueba, la que
+ * factura la plataforma, las plantillas y las de datos eliminados tienen su
+ * filtro, con cuántas hay, y la elección queda en el navegador. Una empresa
+ * creada por error (sin ventas ni pagos) se borra del todo, activa, y su
+ * código queda libre; una que ya pagó no, y el diálogo dice por qué.
+ */
+test('filtrar las empresas por tipo y borrar del todo una creada por error', async ({ page, request }) => {
+  const token = await apiLogin(request, PLATFORM.email, PLATFORM.password)
+  const auth = { Authorization: `Bearer ${token}` }
+  const stamp = Date.now()
+  const create = async (name: string, slug: string, extra: Record<string, unknown> = {}) => {
+    const response = await request.post(`${API}/platform/companies`, {
+      headers: auth,
+      data: { name, slug, ...extra, admin: { name: 'Dueña E2E', email: `${slug}@e2e.test`, password: 'clave1234' } },
+    })
+    expect(response.status()).toBe(201)
+    return (await response.json()).data as { id: number; name: string; slug: string }
+  }
+  const mistaken = await create(`Distribuidora Urava ${stamp}`, `distribuidora-urava-${stamp}`)
+  const paying = await create(`Distribuidora Pagó ${stamp}`, `distribuidora-pago-${stamp}`, { monthly_price: 90000 })
+  const demo = await create(`Distribuidora Demo ${stamp}`, `distribuidora-demo-${stamp}`, { is_test: true })
+  const payment = await request.post(`${API}/platform/companies/${paying.id}/subscription/payments`, {
+    headers: auth,
+    data: { amount: 90000, method: 'transfer' },
+  })
+  expect(payment.ok()).toBeTruthy()
+
+  await loginUI(page, PLATFORM.email, PLATFORM.password)
+  const filter = (name: string) => page.getByRole('radio', { name: new RegExp(`^${name}`) })
+  const rowOf = (name: string) => page.locator('tr', { hasText: name })
+  const search = page.getByRole('textbox', { name: 'Buscar por nombre, código, NIT o ciudad' })
+  await expect(filter('Reales')).toHaveAttribute('aria-checked', 'true')
+
+  // The search narrows every count to these three.
+  await search.fill(String(stamp))
+  await expect(filter('Reales')).toHaveAccessibleName('Reales 2')
+  await expect(filter('De prueba')).toHaveAccessibleName('De prueba 1')
+  await expect(filter('Plantillas')).toHaveAccessibleName('Plantillas 0')
+  await expect(filter('Datos eliminados')).toHaveAccessibleName('Datos eliminados 0')
+  await expect(filter('Todas')).toHaveAccessibleName('Todas 3')
+  await expect(rowOf(mistaken.name)).toBeVisible()
+  await expect(rowOf(paying.name)).toBeVisible()
+  await expect(rowOf(demo.name)).toHaveCount(0)
+
+  await filter('De prueba').click()
+  await expect(rowOf(demo.name).getByText('Cuenta de prueba')).toBeVisible()
+  await expect(rowOf(mistaken.name)).toHaveCount(0)
+  // Remembered in this browser; the search is not.
+  await page.reload()
+  await expect(filter('De prueba')).toHaveAttribute('aria-checked', 'true')
+  await search.fill('urava')
+  await expect(page.getByText(`Ninguna empresa de «De prueba» coincide con «urava».`)).toBeVisible()
+  await filter('Reales').click()
+  await expect(rowOf(mistaken.name)).toBeVisible()
+
+  // It already paid the platform: that payment is kept, so only its data can go.
+  await search.fill(paying.slug)
+  await page.getByRole('button', { name: `Eliminar la empresa ${paying.name}` }).click()
+  const refused = page.getByRole('dialog').filter({ hasText: `Eliminar ${paying.name}` })
+  await expect(refused.getByText('No se puede borrar definitivamente')).toBeVisible()
+  await expect(refused).toContainText(
+    `"${paying.name}" no se puede borrar definitivamente: tiene 1 pago a la plataforma, y la ley obliga a guardar esos registros 10 años (art. 60 del Código de Comercio).`,
+  )
+  await expect(refused.getByText(`"${paying.name}" está activa. Desactívala primero para poder eliminarla.`)).toBeVisible()
+  await expect(refused.getByRole('button', { name: 'Eliminar sus datos' })).toBeDisabled()
+  await refused.getByRole('button', { name: 'Cancelar' }).click()
+
+  // Created by mistake and never used: active, it goes away whole.
+  await search.fill(mistaken.slug)
+  await page.getByRole('button', { name: `Eliminar la empresa ${mistaken.name}` }).click()
+  const dialog = page.getByRole('dialog').filter({ hasText: `Eliminar ${mistaken.name}` })
+  await expect(dialog.getByText('no hay nada que la ley obligue a guardar')).toBeVisible()
+  await expect(dialog.getByText('No se puede deshacer: la empresa desaparece de la lista y sus usuarios ya no podrán entrar.')).toBeVisible()
+  // No choice to make: its data cannot be deleted alone while it is active.
+  await expect(dialog.getByLabel('Eliminar sus datos y conservar la empresa')).toHaveCount(0)
+  const purge = dialog.getByRole('button', { name: 'Borrar definitivamente' })
+  const confirm = dialog.getByLabel(`Escribe ${mistaken.slug} para confirmar`)
+  await confirm.fill(mistaken.name)
+  await expect(purge).toBeDisabled()
+  await confirm.fill(mistaken.slug)
+  await purge.click()
+  await expect(page.getByText(`Se borró "${mistaken.name}" definitivamente. Su código "${mistaken.slug}" y su nombre quedan libres.`)).toBeVisible()
+  await expect(page.getByText(`Ninguna empresa de «Reales» coincide con «${mistaken.slug}».`)).toBeVisible()
+
+  // Its admin is gone, and its code and name are free again.
+  const login = await request.post(`${API}/auth/login`, {
+    headers: { Accept: 'application/json' },
+    data: { email: `${mistaken.slug}@e2e.test`, password: 'clave1234' },
+  })
+  expect(login.status()).toBe(422)
+  const again = await create(mistaken.name, mistaken.slug)
+  expect(again.slug).toBe(mistaken.slug)
 })
 
 /**
@@ -583,7 +695,11 @@ test('la plataforma vincula una empresa como cliente de su empresa que factura y
     await page.getByRole('option', { name: 'Todos' }).click()
     await page.getByRole('button', { name: `Facturar la plataforma con ${billerName}` }).click()
     await expect(page.getByRole('region', { name: 'Facturación de la plataforma' })).toContainText(`Factura la plataforma: ${billerName}.`)
+    // The billing company is the platform's own: "La mía", not a customer.
+    await expect(page.locator('tr', { hasText: billerName })).toHaveCount(0)
+    await page.getByRole('radio', { name: /^La mía/ }).click()
     await expect(page.locator('tr', { hasText: billerName })).toContainText('Factura la plataforma')
+    await page.getByRole('radio', { name: /^Reales/ }).click()
 
     // Linking creates its customer there with the company's data and its fee.
     const row = page.locator('tr', { hasText: clientName })

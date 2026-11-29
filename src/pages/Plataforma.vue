@@ -103,11 +103,50 @@
               </span>
             </span>
           </div>
+          <!-- Which companies to see: real customers unless she picks another kind (remembered in this browser). -->
+          <div class="d-flex flex-wrap align-center column-gap-4 px-4 pt-3">
+            <v-chip-group
+              v-model="companyView"
+              mandatory
+              column
+              selected-class="text-primary"
+              role="radiogroup"
+              aria-label="Qué empresas ver"
+              class="flex-grow-1"
+            >
+              <v-chip
+                v-for="view in companyViews"
+                :key="view.value"
+                :value="view.value"
+                filter
+                variant="outlined"
+                size="small"
+                role="radio"
+                :aria-checked="companyView === view.value"
+              >
+                {{ view.title }}
+                <span class="ml-1 font-weight-bold tabular-nums">{{ view.count }}</span>
+              </v-chip>
+            </v-chip-group>
+            <v-text-field
+              v-model="companySearch"
+              label="Buscar por nombre, código, NIT o ciudad"
+              prepend-inner-icon="mdi-magnify"
+              density="compact"
+              variant="outlined"
+              hide-details
+              clearable
+              min-width="240"
+              max-width="360"
+              class="py-1"
+            />
+          </div>
           <!-- On a phone each company stacks its columns: its cartera reads without scrolling sideways. -->
           <v-data-table
             :headers="headers"
-            :items="companies"
+            :items="visibleCompanies"
             :loading="loading"
+            :no-data-text="noCompaniesText"
             mobile-breakpoint="sm"
             class="elevation-0"
           >
@@ -259,22 +298,20 @@
                     </v-btn>
                   </template>
                 </v-tooltip>
-                <v-tooltip v-if="!item.is_template" :text="item.active ? 'Desactívala primero para poder eliminarla' : 'Eliminar empresa'">
+                <!-- Active too: one created by mistake is purged without deactivating it; the dialog says what applies. -->
+                <v-tooltip v-if="!item.is_template" text="Eliminar empresa">
                   <template #activator="{ props }">
-                    <!-- On a span: a disabled button emits no mouse events, so the tooltip could not say why. -->
-                    <span v-bind="props" class="d-inline-flex">
-                      <v-btn
-                        icon
-                        size="small"
-                        variant="text"
-                        color="error"
-                        :disabled="item.active"
-                        :aria-label="`Eliminar la empresa ${item.name}`"
-                        @click="openDeleteDialog(item)"
-                      >
-                        <v-icon size="small">mdi-delete-forever</v-icon>
-                      </v-btn>
-                    </span>
+                    <v-btn
+                      v-bind="props"
+                      icon
+                      size="small"
+                      variant="text"
+                      color="error"
+                      :aria-label="`Eliminar la empresa ${item.name}`"
+                      @click="openDeleteDialog(item)"
+                    >
+                      <v-icon size="small">mdi-delete-forever</v-icon>
+                    </v-btn>
                   </template>
                 </v-tooltip>
               </div>
@@ -1333,18 +1370,66 @@
       <v-card v-if="deleteTarget">
         <v-card-title class="text-wrap">Eliminar {{ deleteTarget.name }}</v-card-title>
         <v-card-text>
-          <p class="text-body-2 mb-2">
-            Se borra toda su información: pedidos, cobros, productos, kardex, clientes, usuarios,
-            gastos, caja, facturación e imágenes. Sus usuarios ya no podrán entrar y no se puede deshacer.
-          </p>
-          <p class="text-body-2 text-medium-emphasis mb-4">
-            Por ley se conservan su suscripción, sus pagos y sus ventas durante 10 años; la empresa queda
-            desactivada, sin correo ni teléfono.
-          </p>
-
           <v-progress-linear v-if="loadingPlan" indeterminate color="error" class="mb-4" />
 
           <template v-else-if="deletionPlan">
+            <!-- Both only when nothing must be kept and it still has data: a purge removes the company too. -->
+            <v-radio-group
+              v-if="purgeAllowed && dataDeletable"
+              v-model="deleteMode"
+              label="Qué quieres hacer"
+              density="compact"
+              hide-details
+              class="mb-4"
+            >
+              <v-radio value="purge" label="Borrarla definitivamente, con la empresa" />
+              <v-radio value="delete" label="Eliminar sus datos y conservar la empresa" />
+            </v-radio-group>
+          </template>
+
+          <!-- Borrar definitivamente: a company created by mistake, or one whose deletion left nothing kept. -->
+          <template v-if="!loadingPlan && deletionPlan && deleteMode === 'purge' && purgeAllowed">
+            <p class="text-body-2 mb-2">
+              No tiene ventas, facturas, abonos, compras, gastos ni pagos a la plataforma: no hay nada que la ley
+              obligue a guardar. Se borra todo, también la empresa, su suscripción y sus usuarios, y su código
+              <strong>{{ deleteTarget.slug }}</strong> y su nombre quedan libres para usarlos de nuevo.
+            </p>
+            <v-alert type="error" variant="tonal" density="compact" class="mb-4">
+              No se puede deshacer: la empresa desaparece de la lista y sus usuarios ya no podrán entrar.
+            </v-alert>
+            <template v-if="purgeRows.length">
+              <p class="text-subtitle-2 mb-1">Lo que se borra</p>
+              <v-table density="compact" class="mb-1">
+                <tbody>
+                  <tr v-for="row in purgeRows" :key="row.label">
+                    <td>{{ row.label }}</td>
+                    <td class="text-right">{{ row.count }}</td>
+                  </tr>
+                </tbody>
+              </v-table>
+            </template>
+          </template>
+
+          <template v-else-if="!loadingPlan && deletionPlan">
+            <p class="text-body-2 mb-2">
+              Se borra toda su información: pedidos, cobros, productos, kardex, clientes, usuarios,
+              gastos, caja, facturación e imágenes. Sus usuarios ya no podrán entrar y no se puede deshacer.
+            </p>
+            <p class="text-body-2 text-medium-emphasis mb-4">
+              Por ley se conservan su suscripción, sus pagos y sus ventas durante 10 años; la empresa queda
+              desactivada, sin correo ni teléfono.
+            </p>
+            <!-- Why it cannot go away whole: what the law keeps, named. -->
+            <v-alert
+              v-if="deletionPlan.purge.refusal"
+              type="info"
+              variant="tonal"
+              density="compact"
+              class="mb-4"
+              title="No se puede borrar definitivamente"
+            >
+              {{ deletionPlan.purge.refusal }}
+            </v-alert>
             <v-alert v-if="deletionPlan.refusal" type="warning" variant="tonal" density="compact">
               {{ deletionPlan.refusal }}
             </v-alert>
@@ -1401,20 +1486,22 @@
                 density="compact"
                 class="mt-3"
               />
-
-              <!-- Above the field and not as its label: a floating label cuts a long code on a phone. -->
-              <label for="delete-company-confirm" class="d-block text-body-2 text-break mt-5 mb-2">
-                Escribe <strong>{{ deleteTarget.slug }}</strong> para confirmar
-              </label>
-              <v-text-field
-                id="delete-company-confirm"
-                v-model="deleteForm.confirm"
-                autocomplete="off"
-                spellcheck="false"
-                density="comfortable"
-                hide-details
-              />
             </template>
+          </template>
+
+          <template v-if="showConfirmField">
+            <!-- Above the field and not as its label: a floating label cuts a long code on a phone. -->
+            <label for="delete-company-confirm" class="d-block text-body-2 text-break mt-5 mb-2">
+              Escribe <strong>{{ deleteTarget.slug }}</strong> para confirmar
+            </label>
+            <v-text-field
+              id="delete-company-confirm"
+              v-model="deleteForm.confirm"
+              autocomplete="off"
+              spellcheck="false"
+              density="comfortable"
+              hide-details
+            />
           </template>
 
           <v-alert v-if="deleteError" type="error" variant="tonal" density="compact" class="mt-4">
@@ -1425,7 +1512,7 @@
           <v-spacer />
           <v-btn variant="text" :disabled="deleting" @click="deleteDialog = false">Cancelar</v-btn>
           <v-btn color="error" variant="flat" :loading="deleting" :disabled="!canDelete" @click="confirmDelete">
-            Eliminar definitivamente
+            {{ isPurge ? 'Borrar definitivamente' : 'Eliminar sus datos' }}
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -1633,6 +1720,67 @@ const unlinkCustomer = async (company: PlatformCompany) => {
     notify(errorMessage(error, 'No fue posible desvincular la empresa. Inténtalo de nuevo.'), 'error')
   }
 }
+
+// --- Which companies the list shows: every one is loaded, so the filter and its counts are computed here ---
+type CompanyView = 'real' | 'test' | 'mine' | 'templates' | 'deleted' | 'all'
+const COMPANY_VIEW_KEY = 'pos.platform.companyView'
+const COMPANY_VIEWS: { value: CompanyView; title: string; empty: string; matches: (company: PlatformCompany) => boolean }[] = [
+  // Company::realCustomers(), minus the platform's own billing company and what was deleted.
+  {
+    value: 'real',
+    title: 'Reales',
+    empty: 'No hay clientes reales.',
+    matches: c => !c.is_template && !c.is_test && !c.is_platform_biller && !c.data_deleted_at,
+  },
+  { value: 'test', title: 'De prueba', empty: 'No hay cuentas de prueba.', matches: c => c.is_test && !c.is_template && !c.data_deleted_at },
+  { value: 'mine', title: 'La mía', empty: 'Ninguna empresa factura la plataforma.', matches: c => c.is_platform_biller },
+  { value: 'templates', title: 'Plantillas', empty: 'No hay plantillas.', matches: c => c.is_template },
+  { value: 'deleted', title: 'Datos eliminados', empty: 'Ninguna empresa tiene los datos eliminados.', matches: c => !!c.data_deleted_at },
+  { value: 'all', title: 'Todas', empty: 'No hay empresas.', matches: () => true },
+]
+
+const readCompanyView = (): CompanyView => {
+  try {
+    const saved = localStorage.getItem(COMPANY_VIEW_KEY)
+    return COMPANY_VIEWS.some(view => view.value === saved) ? (saved as CompanyView) : 'real'
+  } catch {
+    // Storage blocked (private window, a policy): the default view still works.
+    return 'real'
+  }
+}
+const companyViewChoice = ref<CompanyView>(readCompanyView())
+const companyView = computed<CompanyView>({
+  get: () => companyViewChoice.value,
+  set: value => {
+    companyViewChoice.value = value
+    try {
+      localStorage.setItem(COMPANY_VIEW_KEY, value)
+    } catch {
+      // Not remembered in this browser; the choice still applies now.
+    }
+  },
+})
+const companySearch = ref<string | null>('')
+
+// Case and accents aside: "uraba" finds "Urabá".
+const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const searchedCompanies = computed(() => {
+  const term = fold((companySearch.value ?? '').trim())
+  if (!term) return companies.value
+  return companies.value.filter(company =>
+    [company.name, company.slug, company.nit, company.city, company.email].some(value => value && fold(value).includes(term)),
+  )
+})
+const companyViews = computed(() =>
+  COMPANY_VIEWS.map(view => ({ ...view, count: searchedCompanies.value.filter(view.matches).length })),
+)
+const activeCompanyView = computed(() => COMPANY_VIEWS.find(view => view.value === companyView.value) ?? COMPANY_VIEWS[0]!)
+const visibleCompanies = computed(() => searchedCompanies.value.filter(activeCompanyView.value.matches))
+const noCompaniesText = computed(() =>
+  (companySearch.value ?? '').trim()
+    ? `Ninguna empresa de «${activeCompanyView.value.title}» coincide con «${(companySearch.value ?? '').trim()}».`
+    : activeCompanyView.value.empty,
+)
 
 const loadCompanies = async () => {
   loading.value = true
@@ -2016,6 +2164,8 @@ const downloadingExport = ref(false)
 const deleting = ref(false)
 const deleteError = ref('')
 const deleteForm = ref({ now: false, withoutExport: false, confirm: '' })
+// 'purge' removes the company row too (nothing the law keeps); 'delete' is tenant:delete.
+const deleteMode = ref<'purge' | 'delete'>('delete')
 
 const tableLabels: Record<string, string> = {
   company_settings: 'Configuración',
@@ -2044,6 +2194,11 @@ const tableLabels: Record<string, string> = {
   cash_sessions: 'Cierres de caja',
   recurring_invoices: 'Facturas y cuentas de cobro',
   recurring_invoice_payments: 'Abonos',
+  payment_methods: 'Formas de pago',
+  withholding_concepts: 'Conceptos de retención',
+  subscriptions: 'Suscripción',
+  subscription_payments: 'Pagos a la plataforma',
+  sales: 'Venta de Servify (el alta)',
 }
 
 const PLAN_ROWS_SHOWN = 6
@@ -2059,6 +2214,27 @@ const planRows = computed(() => {
   return [
     ...tables.slice(0, PLAN_ROWS_SHOWN).map(([table, count]) => ({ label: tableLabels[table] ?? table, count })),
     ...(rest > 0 ? [{ label: 'Otros registros', count: rest }] : []),
+    ...(plan.files > 0 ? [{ label: 'Imágenes', count: plan.files }] : []),
+  ]
+})
+
+const purgeAllowed = computed(() => !!deletionPlan.value && deletionPlan.value.purge.refusal === null)
+const dataDeletable = computed(() => {
+  const plan = deletionPlan.value
+  return !!plan && !plan.refusal && !plan.nothing_to_delete
+})
+const isPurge = computed(() => deleteMode.value === 'purge' && purgeAllowed.value)
+const showConfirmField = computed(() => !loadingPlan.value && (isPurge.value || dataDeletable.value))
+
+// A purge takes everything, what tenant:delete keeps included.
+const purgeRows = computed(() => {
+  const plan = deletionPlan.value
+  if (!plan) return []
+  return [
+    ...Object.entries(plan.tables)
+      .filter(([, count]) => count > 0)
+      .sort(([, a], [, b]) => b - a)
+      .map(([table, count]) => ({ label: tableLabels[table] ?? table, count })),
     ...(plan.files > 0 ? [{ label: 'Imágenes', count: plan.files }] : []),
   ]
 })
@@ -2079,6 +2255,7 @@ const waitHint = computed(() =>
 
 const canDelete = computed(() => {
   const plan = deletionPlan.value
+  if (isPurge.value) return deleteForm.value.confirm.trim() === deleteTarget.value?.slug
   return (
     !!plan &&
     !plan.refusal &&
@@ -2094,7 +2271,10 @@ const loadDeletionPlan = async () => {
   // Only the first load hides the plan; after a download it refreshes in place.
   loadingPlan.value = deletionPlan.value === null
   try {
+    const first = deletionPlan.value === null
     deletionPlan.value = await platformService.getDeletionPlan(deleteTarget.value.id)
+    // Nothing to keep: the purge is what she came for. A refresh after a download keeps her choice.
+    if (first) deleteMode.value = deletionPlan.value.purge.refusal === null ? 'purge' : 'delete'
   } catch (error) {
     deleteError.value = errorMessage(error, 'No fue posible cargar lo que se eliminaría. Inténtalo de nuevo.')
   } finally {
@@ -2106,6 +2286,7 @@ const openDeleteDialog = (company: PlatformCompany) => {
   deleteTarget.value = company
   deletionPlan.value = null
   deleteForm.value = { now: false, withoutExport: false, confirm: '' }
+  deleteMode.value = 'delete'
   deleteError.value = ''
   deleteDialog.value = true
   loadDeletionPlan()
@@ -2130,11 +2311,16 @@ const confirmDelete = async () => {
   deleting.value = true
   deleteError.value = ''
   try {
-    const { summary, message } = await platformService.deleteCompany(deleteTarget.value.id, {
-      confirm: deleteForm.value.confirm.trim(),
-      now: deleteForm.value.now,
-      without_export: deleteForm.value.withoutExport,
-    })
+    const { summary, message } = await platformService.deleteCompany(
+      deleteTarget.value.id,
+      isPurge.value
+        ? { confirm: deleteForm.value.confirm.trim(), purge: true }
+        : {
+            confirm: deleteForm.value.confirm.trim(),
+            now: deleteForm.value.now,
+            without_export: deleteForm.value.withoutExport,
+          },
+    )
     deleteDialog.value = false
     notify(message, summary.files_failed ? 'error' : 'success')
     await loadCompanies()
