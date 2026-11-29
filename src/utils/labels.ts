@@ -187,6 +187,12 @@ export const priceListModeHints: Record<string, string> = {
   both: 'Primero el precio de la lista del cliente, y el vendedor puede cambiarlo por el de otra lista.',
 }
 
+/** The order's list picker (`price_list_override`; same texts in mobile/src/utils/labels.ts). */
+export const BASE_PRICE_OPTION = 'Precio base'
+export const BASE_PRICES_BANNER = 'Precios base'
+export const customerPriceListOption = (listName: string | null): string =>
+  `Lista del cliente (${listName ?? 'precio base'})`
+
 // ===== Gastos =====
 export const expenseCategoryTypeLabels: Record<string, string> = {
   inventory_purchase: 'Compra inventario',

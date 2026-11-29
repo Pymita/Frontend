@@ -222,12 +222,23 @@ export interface OrderReceipt {
   sale?: { id: number; reference: string; sale_amount: number } | null
 }
 
+/**
+ * The seller's list for a whole order ("Cambiar precio en pedidos"): null
+ * follows the customer's list, 'base' sells at the base prices, a number at
+ * that list. Same type in mobile/src/types.
+ */
+export type PriceListOverride = number | 'base' | null;
+
 export interface Order {
   /** Clave interna: nunca se muestra. */
   id: number;
   /** Número del pedido en la empresa ("Pedido #12"): lo toma al primer cobro; null antes. */
   number?: number | null;
   customer_id?: number | null;
+  /** The list chosen for the whole order (absent from an older API: the customer's). */
+  price_list_override?: PriceListOverride;
+  /** That list's name (null for the customer's or the base prices). */
+  price_list_override_name?: string | null;
   dining_table: {
     id: number;
     number: number;
