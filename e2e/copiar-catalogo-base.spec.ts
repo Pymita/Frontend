@@ -30,8 +30,11 @@ test('la plataforma copia parte de un catálogo base a una empresa nueva', async
   await page.locator('.v-data-table-footer__items-per-page .v-select').click()
   await page.getByRole('option', { name: 'Todos' }).click()
 
-  // Las plantillas se distinguen de los clientes reales en la lista.
+  // Las plantillas se distinguen de los clientes reales: tienen su propio filtro.
+  await expect(page.getByText('Plantilla', { exact: true })).toHaveCount(0)
+  await page.getByRole('radio', { name: /^Plantillas/ }).click()
   await expect(page.getByText('Plantilla', { exact: true }).first()).toBeVisible()
+  await page.getByRole('radio', { name: /^Reales/ }).click()
 
   const row = page.locator('tr', { hasText: 'Billar Copia E2E' })
   await row.locator('.mdi-content-duplicate').click()
