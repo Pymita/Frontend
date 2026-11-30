@@ -260,8 +260,10 @@ test('por cliente: Configuración lo cambia y Nuevo pedido pide el cliente, sin 
     const customerField = dialog.locator('.v-input').filter({ has: page.getByText('Cliente', { exact: true }) })
     await expect(customerField).toContainText('Consumidor final')
     await expect(dialog.getByText('Mesa (opcional)')).toHaveCount(0)
-    // The customer is the first field of the dialog.
-    await expect(dialog.locator('.v-input').first()).toContainText('Cliente')
+    // The customer opens the dialog, after the segment when the company has segments (other specs create them).
+    const first = dialog.locator('.v-input').first()
+    await expect(first).toContainText(/^(Segmento|Cliente)/)
+    if ((await first.textContent())?.startsWith('Segmento')) await expect(dialog.locator('.v-input').nth(1)).toContainText('Cliente')
 
     await dialog.getByRole('combobox', { name: 'Cliente' }).fill(name)
     await page.getByRole('option', { name: `${name} (${document})` }).click()
@@ -777,8 +779,18 @@ test('un cliente de una zona compra con la lista de su segmento, y quien tiene e
   await page.getByRole('button', { name: 'Nuevo pedido' }).click()
   const dialog = page.getByRole('dialog')
 
+  // Segment, customer and table share one row, the segment first: it narrows the customers.
+  const segmentField = dialog.locator('.v-input').filter({ has: page.getByText('Segmento', { exact: true }) })
+  await expect(segmentField).toBeVisible()
+  const boxes = await Promise.all(
+    [segmentField, dialog.locator('.v-input').filter({ has: page.getByRole('combobox', { name: 'Cliente' }) }), dialog.locator('.v-input').filter({ has: page.getByText('Mesa (opcional)', { exact: true }) })]
+      .map(async field => (await field.boundingBox())!),
+  )
+  expect(boxes.map(box => Math.round(box.y / 20))).toEqual(Array(3).fill(Math.round(boxes[0].y / 20)))
+  expect(boxes[0].x < boxes[1].x && boxes[1].x < boxes[2].x).toBe(true)
+
   // The zone shows only its customers.
-  await dialog.locator('.v-input').filter({ has: page.getByText('Segmento', { exact: true }) }).click()
+  await segmentField.click()
   await (await scrollToOption(page, `${zone.segment} (1)`)).click()
   const customerBox = dialog.getByRole('combobox', { name: 'Cliente' })
   await customerBox.click()
