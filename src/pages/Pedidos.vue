@@ -1123,16 +1123,38 @@
     </v-dialog>
 
     <!-- Dialog Nuevo pedido -->
-    <v-dialog v-model="nuevoPedidoDialog" max-width="900" persistent scrollable>
+    <v-dialog v-model="nuevoPedidoDialog" max-width="1200" persistent scrollable>
       <v-card>
         <v-card-title class="bg-primary">
           <v-icon start>mdi-receipt-text-plus</v-icon>
           Nuevo pedido
         </v-card-title>
         <v-card-text class="pt-4">
+          <!-- Segment, customer and table side by side, in that order: the segment
+               narrows the customers the next field offers (a seller's zone). -->
           <v-row dense>
-            <!-- By customer the customer is the first field and there is no table to pick. -->
-            <v-col v-if="newOrderTakesTables" cols="12" md="6">
+            <v-col v-if="segments.length" cols="12" :md="newOrderFieldCols">
+              <v-select
+                v-model="orderSegmentId"
+                :items="segmentOptions"
+                label="Segmento"
+                hint="El campo Cliente muestra solo sus clientes"
+                persistent-hint
+                @update:model-value="nuevoPedido.customer_id = null"
+              />
+            </v-col>
+            <v-col cols="12" :md="newOrderFieldCols">
+              <CustomerPicker
+                v-model="nuevoPedido.customer_id"
+                final-consumer
+                :segment-id="orderSegmentId"
+                label="Cliente"
+                :hint="orderSegmentId ? 'Clientes del segmento elegido' : 'Búscalo por nombre o documento'"
+                persistent-hint
+              />
+            </v-col>
+            <!-- By customer there is no table to pick. -->
+            <v-col v-if="newOrderTakesTables" cols="12" :md="newOrderFieldCols">
               <v-select
                 v-model="nuevoPedido.dining_table_id"
                 :items="mesasDisponibles"
@@ -1143,28 +1165,6 @@
                 hint="Sin mesa el pedido queda como venta de mostrador"
                 persistent-hint
                 clearable
-              />
-            </v-col>
-            <!-- Its column never changes when the segments arrive: nothing moves under the typing. -->
-            <v-col cols="12" md="6">
-              <CustomerPicker
-                v-model="nuevoPedido.customer_id"
-                final-consumer
-                :segment-id="orderSegmentId"
-                label="Cliente"
-                hint="Búscalo por nombre o documento"
-                persistent-hint
-              />
-            </v-col>
-            <!-- A seller who works one zone sees only its customers; the choice is
-                 remembered here. After the customer, which stays the first field. -->
-            <v-col v-if="segments.length" cols="12" md="6">
-              <v-select
-                v-model="orderSegmentId"
-                :items="segmentOptions"
-                label="Segmento"
-                hint="El campo Cliente muestra solo sus clientes"
-                persistent-hint
               />
             </v-col>
           </v-row>
@@ -1560,6 +1560,8 @@ const newOrderCount = ref(0);
 const orderMode = computed(() => authStore.orderMode);
 // The floor plan opens it on a table, whatever the mode.
 const newOrderTakesTables = computed(() => !!props.tableId || orderMode.value !== 'customers');
+// Nuevo pedido's first row shares the width among the fields it shows.
+const newOrderFieldCols = computed(() => 12 / ((segments.value.length ? 1 : 0) + 1 + (newOrderTakesTables.value ? 1 : 0)));
 const searchCopy = computed(() => ({
   tables: { label: 'Buscar mesa o pedido', placeholder: 'Mesa 3, Terraza o #120' },
   customers: { label: 'Buscar cliente o pedido', placeholder: 'Ana o #120' },
@@ -1635,6 +1637,7 @@ watch(orderSegmentId, id => {
     // Only a convenience: this dialog still filters.
   }
 });
+let segmentsLoaded: Promise<void> = Promise.resolve();
 const loadSegments = async () => {
   try {
     segments.value = await billingService.getSegments();
@@ -2654,7 +2657,10 @@ const cargarCatalogo = async (customerId: number | null = null, priceListOverrid
   }
 };
 
-const openNuevoPedidoDialog = () => {
+const openNuevoPedidoDialog = async () => {
+  // The segment field comes first: the dialog waits for it, so the customer
+  // field never moves under someone already picking.
+  await segmentsLoaded;
   nuevoPedido.value = {
     dining_table_id: props.tableId ?? null,
     customer_id: null,
@@ -2803,9 +2809,8 @@ const guardarItemsAgregados = async () => {
 
 onMounted(() => {
   loadOrders();
-  // Loaded with the page, not with the dialog: the fields must not move
-  // while someone is already typing the customer.
-  if (canManageOrders.value) loadSegments();
+  // Loaded with the page, so Nuevo pedido opens at once (it waits for them).
+  if (canManageOrders.value) segmentsLoaded = loadSegments();
 });
 
 // --- En vivo: lo que hace el mesero desde el celular aparece aquí solo ---
