@@ -367,7 +367,7 @@
                       </template>
                     </v-combobox>
                   </v-col>
-                  <!-- Kilos, litros, libras: el pedido acepta 1,375 en vez de unidades enteras. -->
+                  <!-- Kilos, litros, libras: el pedido acepta 1,25 en vez de unidades enteras. -->
                   <v-col v-if="!isCombo" cols="12" sm="6" :md="hasRecipes ? 4 : 6">
                     <v-switch
                       v-model="formData.sold_by_fraction"
@@ -375,7 +375,7 @@
                       inset
                       label="Se vende por fracción"
                       :hint="formData.sold_by_fraction
-                        ? `En los pedidos escribes la cantidad con decimales, por ejemplo 1,375 ${formData.unit || 'kg'}`
+                        ? `En los pedidos escribes la cantidad con decimales, por ejemplo 1,25 ${formData.unit || 'kg'}`
                         : 'En los pedidos se vende por unidades enteras'"
                       persistent-hint
                     />

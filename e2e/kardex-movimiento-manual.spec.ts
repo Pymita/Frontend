@@ -835,3 +835,39 @@ test('una compra de 20,5 kg con un impuesto por kilo que es costo y la retenció
   await expect(row).toContainText('$28.045')
   await expect(page.locator('.v-card', { hasText: 'Existencia actual' })).toContainText('20,5 kg')
 })
+
+test('el proveedor de una compra solo ofrece proveedores, y la devolución solo clientes', async ({ page, request }) => {
+  const auth = await adminAuth(request)
+  const stamp = Date.now()
+  const supplier = `Proveedor Kardex ${stamp}`
+  const customer = `Cliente Kardex ${stamp}`
+  const madeSupplier = await request.post(`${API}/suppliers`, {
+    headers: auth,
+    data: { name: supplier, document_type: 'NIT', person_type: 'legal' },
+  })
+  expect(madeSupplier.status(), await madeSupplier.text()).toBe(201)
+  const madeCustomer = await request.post(`${API}/customers`, {
+    headers: auth,
+    data: { document_type: 'CC', document_number: String(4_100_000_000 + (stamp % 1_000_000)), name: customer },
+  })
+  expect(madeCustomer.status(), await madeCustomer.text()).toBe(201)
+
+  await loginUI(page, ADMIN.email, ADMIN.password)
+  await page.goto('/kardex')
+  await page.getByRole('button', { name: /Registrar movimiento/ }).click()
+  await field(page, 'Tipo de documento *').click()
+  await page.getByRole('option', { name: /FC — Factura de compra/ }).click()
+
+  // A purchase: the customers are not offered as its supplier.
+  await page.getByLabel('Proveedor *').fill('Kardex ' + stamp)
+  await expect(page.getByRole('option', { name: supplier })).toBeVisible()
+  await expect(page.getByRole('option', { name: customer })).toHaveCount(0)
+
+  // A return comes from a customer: there the customers, not the suppliers.
+  await page.getByLabel('Proveedor *').fill('')
+  await field(page, 'Tipo de documento *').click()
+  await page.getByRole('option', { name: /DV — / }).click()
+  await page.getByLabel('Cliente *').fill('Kardex ' + stamp)
+  await expect(page.getByRole('option', { name: customer })).toBeVisible()
+  await expect(page.getByRole('option', { name: supplier })).toHaveCount(0)
+})

@@ -220,6 +220,7 @@
             />
             <MoneyField
               quantity
+              :decimals="authStore.quantityDecimals"
               :model-value="line.quantity"
               :suffix="line.unit"
               :aria-label="`Cantidad de ${line.name} en ${line.unit}`"
@@ -273,11 +274,15 @@
 <script setup lang="ts">
 import { lineQuantity, money, quantityStep } from '@/utils/money'
 import MoneyField from './MoneyField.vue'
+import { useAuthStore } from '@/stores/auth'
 import { computed, ref, watch } from 'vue';
 import type { MenuCategoryNode, OrderPriceList } from '@/services/menuService';
 import type { PriceListOverride } from '@/services/ordersService';
 import { BASE_PRICE_OPTION, BASE_PRICES_BANNER, customerPriceListOption } from '@/utils/labels';
 import { fractionUnitOf, guestLabel, guestsIn, lineTotal, priceOf, priceOptionTitle, type PickedLine, type PriceOption } from '@/utils/orderLines';
+
+// The kilos of a line take the company's decimals (Configuración).
+const authStore = useAuthStore()
 
 const props = defineProps<{
   /** El menú de los meseros (`/menu/categories`): categorías principales con sus subcategorías. */

@@ -66,6 +66,8 @@ export interface CompanySummary {
   modules?: Feature[]
   /** Tables, customers or both (missing in sessions stored before the field: tables). */
   order_mode?: OrderMode
+  /** Decimals a weighed quantity takes and shows on the screens: 2 or 3 (missing in older sessions: 2). */
+  quantity_decimals?: number
   subscription?: CompanySubscriptionInfo | null
   subscription_status?: SubscriptionStatus | null
 }

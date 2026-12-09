@@ -156,6 +156,47 @@
           </div>
         </v-card>
       </v-col>
+      <!-- Only the screens follow it: the API keeps taking up to three decimals. -->
+      <v-col cols="12">
+        <v-card class="pa-4">
+          <h2 class="text-h6 mb-1">Decimales en las cantidades</h2>
+          <p class="text-body-2 text-medium-emphasis mb-2">
+            Cuántos decimales llevan los productos que se venden por peso o volumen, en la web y en la app de los meseros.
+            Con 2 se lee 1,25 kg; con 3, 1,375 kg.
+          </p>
+          <v-radio-group v-model="quantityDecimalsChoice" :disabled="isReadOnly" hide-details aria-label="Decimales en las cantidades">
+            <v-radio :value="2" color="primary" class="mb-2">
+              <template #label>
+                <div>
+                  <div class="text-body-1 font-weight-medium text-high-emphasis">2 decimales (recomendado)</div>
+                  <div class="text-body-2 text-medium-emphasis">1,25 kg: no se confunde con un precio.</div>
+                </div>
+              </template>
+            </v-radio>
+            <v-radio :value="3" color="primary" class="mb-2">
+              <template #label>
+                <div>
+                  <div class="text-body-1 font-weight-medium text-high-emphasis">3 decimales</div>
+                  <div class="text-body-2 text-medium-emphasis">1,375 kg: al gramo, como lo marca la balanza.</div>
+                </div>
+              </template>
+            </v-radio>
+          </v-radio-group>
+          <p class="text-caption text-medium-emphasis mt-2">
+            Lo ya vendido conserva sus decimales. La app de los meseros lo toma al abrirla.
+          </p>
+          <div class="d-flex justify-end mt-3">
+            <LockableButton
+              color="primary"
+              :loading="savingQuantityDecimals"
+              :disabled="quantityDecimalsChoice === authStore.quantityDecimals"
+              @click="saveQuantityDecimals"
+            >
+              Guardar decimales
+            </LockableButton>
+          </div>
+        </v-card>
+      </v-col>
     </v-row>
 
     <v-row>
@@ -926,6 +967,21 @@ const saveOrderMode = async () => {
     notify(errorMessage(error, 'No fue posible guardar cómo tomas los pedidos. Inténtalo de nuevo.'), 'error')
   } finally {
     savingOrderMode.value = false
+  }
+}
+
+// --- Decimales en las cantidades (2 por defecto, 3 al gramo) ---
+const quantityDecimalsChoice = ref<number>(authStore.quantityDecimals)
+const savingQuantityDecimals = ref(false)
+
+const saveQuantityDecimals = async () => {
+  savingQuantityDecimals.value = true
+  try {
+    notify(await authStore.setCompanyQuantityDecimals(quantityDecimalsChoice.value))
+  } catch (error) {
+    notify(errorMessage(error, 'No fue posible guardar los decimales. Inténtalo de nuevo.'), 'error')
+  } finally {
+    savingQuantityDecimals.value = false
   }
 }
 

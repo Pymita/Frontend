@@ -19,27 +19,55 @@ export const preciseMoney = (value: number | string | null | undefined): string 
 export const quantity = (value: number | string | null | undefined): string =>
   Number(value || 0).toLocaleString('es-CO', { maximumFractionDigits: 3 })
 
-/** Decimales de una cantidad que se vende por fracción: un gramo de un kilo (OrderItem::QUANTITY_DECIMALS). */
+/** Decimales que guarda una cantidad que se vende por fracción: un gramo de un kilo (OrderItem::QUANTITY_DECIMALS). */
 export const QUANTITY_DECIMALS = 3
 
 /**
- * La cantidad de una línea como se lee en pedidos, facturas y cierres: lo
- * pesado con sus tres decimales y su unidad ("1,250 kg"), lo demás como
- * siempre ("2"). `unit` es el de la línea (null = unidades enteras).
+ * Decimales con que las pantallas escriben y muestran lo pesado: los de la
+ * empresa ("Decimales en las cantidades", Configuración), 2 por defecto. Con
+ * tres, "3,500 kg" se confundía con un precio. El store de sesión lo fija.
  */
-export const lineQuantity = (value: number | string | null | undefined, unit?: string | null): string =>
-  unit
-    ? `${Number(value || 0).toLocaleString('es-CO', { minimumFractionDigits: QUANTITY_DECIMALS, maximumFractionDigits: QUANTITY_DECIMALS })} ${unit}`
-    : quantity(value)
+let screenDecimals = 2
+
+export const setQuantityDecimals = (decimals: number | null | undefined): void => {
+  screenDecimals = decimals === 3 ? 3 : 2
+}
+
+export const quantityDecimals = (): number => screenDecimals
+
+/** Decimales que de verdad lleva un número (hasta QUANTITY_DECIMALS): 1,375 tiene 3 aunque la empresa use 2. */
+const decimalsOf = (value: number): number => {
+  const [, decimals = ''] = String(Number(value.toFixed(QUANTITY_DECIMALS))).split('.')
+  return decimals.length
+}
+
+/**
+ * La cantidad de una línea como se lee en pedidos, facturas y cierres: lo
+ * pesado con los decimales de la empresa y su unidad ("1,25 kg"), lo demás
+ * como siempre ("2"). Una línea vendida antes con más decimales los conserva
+ * ("1,375 kg"): redondearla mostraría otra cantidad que la cobrada.
+ * `unit` es el de la línea (null = unidades enteras).
+ */
+export const lineQuantity = (value: number | string | null | undefined, unit?: string | null): string => {
+  if (!unit) return quantity(value)
+  const amount = Number(value || 0)
+  const digits = Math.max(screenDecimals, decimalsOf(amount))
+  return `${amount.toLocaleString('es-CO', { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`
+}
 
 /**
  * Una cantidad escrita a mano: "1,5" y "1.5" son lo mismo (en un pedido
  * nadie escribe miles de kilos, así que el punto es decimal, no de miles).
- * Null si no es un número o lleva más de tres decimales.
+ * Null si no es un número o lleva más de `decimals`: tres por defecto (un
+ * gramo, una tarifa como 0,966); la cantidad de un pedido pasa
+ * `quantityDecimals()`, los de la empresa.
  */
-export const parseQuantity = (text: string | number | null | undefined): number | null => {
+export const parseQuantity = (
+  text: string | number | null | undefined,
+  decimals: number = QUANTITY_DECIMALS,
+): number | null => {
   const clean = String(text ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.')
-  if (!new RegExp(`^\\d+(\\.\\d{1,${QUANTITY_DECIMALS}})?$`).test(clean)) return null
+  if (!new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`).test(clean)) return null
   return Number(clean)
 }
 

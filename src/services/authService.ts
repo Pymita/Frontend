@@ -129,6 +129,13 @@ class AuthService {
     return response.data
   }
 
+  /** "Decimales en las cantidades" (admin): the session comes back with them, as with the order mode. */
+  async updateQuantityDecimals(decimals: number): Promise<{ message: string; user: User }> {
+    const response = await api.put<{ message: string; user: User }>('/company/quantity-decimals', { quantity_decimals: decimals })
+    localStorage.setItem('user_data', JSON.stringify(response.data.user))
+    return response.data
+  }
+
   /**
    * Actualizar perfil del usuario actual
    */
