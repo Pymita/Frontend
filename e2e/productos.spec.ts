@@ -3,6 +3,20 @@ import { readFileSync } from 'node:fs'
 import { ADMIN, API, apiLogin, createCompany, field, freezeTime, loginUI, pickOption, xlsxRows } from './helpers'
 
 /**
+ * The decimals of a weighed quantity (Configuración), set by the company's
+ * admin: every spec shares the seeded company, so each test that weighs to the
+ * gram asks for 3 and this puts back the default 2.
+ */
+async function setQuantityDecimals(request: APIRequestContext, auth: Record<string, string>, decimals: 2 | 3) {
+  const response = await request.put(`${API}/company/quantity-decimals`, { headers: auth, data: { quantity_decimals: decimals } })
+  expect(response.ok(), await response.text()).toBeTruthy()
+}
+
+test.afterEach(async ({ request }) => {
+  await setQuantityDecimals(request, { Authorization: `Bearer ${await apiLogin(request, ADMIN.email, ADMIN.password)}` }, 2)
+})
+
+/**
  * Crear varios productos (por API, rápido) y verificar que la tabla de
  * Productos muestra su información correctamente.
  */
@@ -572,6 +586,8 @@ test('un combo se arma en Productos, se vende desde Nuevo pedido y el kardex y V
 test('un producto por kilo se compra, se pide y se factura con decimales', async ({ page, request }) => {
   const token = await apiLogin(request, ADMIN.email, ADMIN.password)
   const auth = { Authorization: `Bearer ${token}` }
+  // This fruver weighs to the gram: three decimals in Configuración.
+  await setQuantityDecimals(request, auth, 3)
   const stamp = Date.now()
   const name = `Tomate chonto ${stamp}`
   const category = `Fruver ${stamp}`
@@ -593,7 +609,7 @@ test('un producto por kilo se compra, se pide y se factura con decimales', async
   await field(page, 'Unidad de medida *').locator('input').click()
   await page.getByRole('option', { name: 'kg', exact: true }).click()
   await expect(fraction).toBeChecked()
-  await expect(dialog.getByText('En los pedidos escribes la cantidad con decimales, por ejemplo 1,375 kg')).toBeVisible()
+  await expect(dialog.getByText('En los pedidos escribes la cantidad con decimales, por ejemplo 1,25 kg')).toBeVisible()
   await field(page, 'Precio de venta *').locator('input').fill('5.980')
   await field(page, 'Impuestos *').locator('.v-field').click()
   await page.getByRole('option', { name: new RegExp(tax) }).click()
@@ -798,3 +814,54 @@ test('Precios al crear un producto: su propia lista, a quién aplica y cómo la 
   await expect(form.getByRole('textbox', { name: listName })).toHaveValue('3.200')
 })
 
+
+/**
+ * The client's fruver: "3,500 kg" read like a price, so a weighed quantity
+ * takes 2 decimals by default; a business that weighs to the gram chooses 3
+ * in Configuración, and Nuevo pedido follows it at once.
+ */
+test('las cantidades por peso llevan 2 decimales por defecto y 3 si la empresa lo elige', async ({ page, request }) => {
+  const auth = { Authorization: `Bearer ${await apiLogin(request, ADMIN.email, ADMIN.password)}` }
+  const stamp = Date.now()
+  const name = `Papa pastusa ${stamp}`
+  const category = await request.post(`${API}/categories`, { headers: auth, data: { name: `Tubérculos ${stamp}` } })
+  const created = await request.post(`${API}/products`, {
+    headers: auth,
+    data: {
+      name, type: 'final', unit: 'kg', sold_by_fraction: true, sale_price: 5980, tracks_stock: false,
+      category_id: (await category.json()).data.id, menu: { base_price: 5980 },
+    },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginUI(page, ADMIN.email, ADMIN.password)
+  await page.goto('/configuracion')
+  const card = page.locator('.v-card', { has: page.getByRole('heading', { name: 'Decimales en las cantidades' }) })
+  await expect(card.getByRole('radio', { name: /2 decimales \(recomendado\)/ })).toBeChecked()
+
+  const dialog = page.getByRole('dialog')
+  const weigh = async (typed: string) => {
+    await page.goto('/pedidos')
+    await page.getByRole('button', { name: 'Nuevo pedido' }).click()
+    await dialog.getByRole('textbox', { name: /Buscar producto/ }).fill(name)
+    await dialog.getByText(name, { exact: true }).click()
+    await dialog.getByLabel(`Cantidad de ${name} en kg`).fill(typed)
+  }
+
+  // Two decimals: 1,375 is refused, 1,25 kg × $5.980 = $7.475.
+  await weigh('1,375')
+  await expect(dialog.getByText('Escribe la cantidad con máximo 2 decimales, por ejemplo 1,25')).toBeVisible()
+  await dialog.getByLabel(`Cantidad de ${name} en kg`).fill('1,25')
+  await expect(dialog.getByText('Total: $7.475')).toBeVisible()
+  await expect(dialog.getByText('Escribe la cantidad con máximo 2 decimales, por ejemplo 1,25')).toHaveCount(0)
+
+  // The admin chooses three: the gram, as the scale shows it.
+  await page.goto('/configuracion')
+  await card.getByRole('radio', { name: /3 decimales/ }).check()
+  await card.getByRole('button', { name: 'Guardar decimales' }).click()
+  await expect(page.getByText('Listo: las cantidades por peso llevan hasta 3 decimales (1,375 kg).')).toBeVisible()
+  await weigh('1,375')
+  // 1,375 kg × $5.980 = $8.222,50 → $8.223, as the backend charges it.
+  await expect(dialog.getByText('Total: $8.223')).toBeVisible()
+})

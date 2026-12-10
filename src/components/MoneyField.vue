@@ -47,13 +47,15 @@ const props = withDefaults(
      * `type="number"` input read "20,5" as nothing in a browser in English.
      */
     quantity?: boolean
+    /** With `quantity`: the decimals it takes. An order line passes the company's (2 or 3). */
+    decimals?: number
   }>(),
-  { rules: () => [], emptyAsZero: false, count: false, quantity: false },
+  { rules: () => [], emptyAsZero: false, count: false, quantity: false, decimals: 3 },
 )
 
 const model = defineModel<number | null>({ default: null })
 
-const parse = (input: string): number | null => (props.quantity ? parseQuantity(input) : parseMoney(input))
+const parse = (input: string): number | null => (props.quantity ? parseQuantity(input, props.decimals) : parseMoney(input))
 
 const read = (input: string): number | null => {
   const amount = parse(input)
@@ -83,7 +85,10 @@ const onFocused = (focused: boolean) => {
 const validAmount = (value: string) => {
   if (!value?.trim()) return true
   const amount = parse(value)
-  if (props.quantity) return amount !== null || 'Escribe la cantidad con máximo 3 decimales, por ejemplo 1,375'
+  if (props.quantity) {
+    const example = props.decimals === 2 ? '1,25' : props.decimals === 3 ? '1,375' : '1,5'
+    return amount !== null || `Escribe la cantidad con máximo ${props.decimals} decimales, por ejemplo ${example}`
+  }
   return props.count
     ? (amount !== null && Number.isInteger(amount)) || 'Escribe solo números enteros, por ejemplo 5000 o 5.000'
     : amount !== null || 'Escribe solo el valor en pesos, por ejemplo 250000 o 250.000'

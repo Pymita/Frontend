@@ -1062,11 +1062,12 @@
         <v-card-title>Editar item</v-card-title>
         <v-card-text>
           <p class="mb-4 font-weight-bold">{{ selectedItem?.product_name }}</p>
-          <!-- Lo pesado lleva hasta tres decimales ("1,375"); lo demás, unidades enteras. -->
+          <!-- Lo pesado lleva los decimales de la empresa ("1,25"); lo demás, unidades enteras. -->
           <MoneyField
             v-if="selectedItem?.unit"
             v-model="editItemData.quantity"
             quantity
+            :decimals="authStore.quantityDecimals"
             label="Cantidad"
             :suffix="selectedItem.unit"
             :rules="[value => (value ?? 0) > 0 || 'Escribe una cantidad mayor que 0']"

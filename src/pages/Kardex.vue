@@ -615,10 +615,12 @@ const suppliers = ref<Supplier[]>([])
 const customers = ref<Customer[]>([])
 // Proveedor por defecto (nombre de la empresa): va precargado en el formulario.
 const defaultSupplierName = computed(() => suppliers.value.find(s => s.is_default)?.name ?? '')
+// Only the suppliers: mixed with the customers, a purchase offered every
+// customer as its supplier. A return (DV) comes from a customer: its customers.
 const counterpartyItems = computed(() => {
   const names = new Set<string>()
-  suppliers.value.forEach(s => s.name && names.add(s.name))
-  customers.value.forEach(c => c.name && names.add(c.name))
+  const parties = selectedDocCode.value === 'DV' ? customers.value : suppliers.value
+  parties.forEach(p => p.name && names.add(p.name))
   return Array.from(names)
 })
 
@@ -661,7 +663,7 @@ const counterpartyRequired = computed(() => selectedDocCode.value === 'FC' || se
 const counterpartyLabel = computed(() => {
   if (selectedDocCode.value === 'FC') return 'Proveedor *'
   if (selectedDocCode.value === 'DV') return 'Cliente *'
-  return 'Cliente / Proveedor'
+  return 'Proveedor'
 })
 
 const isEntry = computed(() => movementForm.value.movement_type === 'in')

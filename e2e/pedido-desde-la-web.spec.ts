@@ -1,5 +1,19 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type APIRequestContext } from '@playwright/test'
 import { ADMIN, API, apiLogin, displayDate, field, freezeTime, loginUI, raisePlanLimits, scrollToOption, watchPrinting } from './helpers'
+
+/**
+ * The decimals of a weighed quantity (Configuración), set by the company's
+ * admin: every spec shares the seeded company, so each test that weighs to the
+ * gram asks for 3 and this puts back the default 2.
+ */
+async function setQuantityDecimals(request: APIRequestContext, auth: Record<string, string>, decimals: 2 | 3) {
+  const response = await request.put(`${API}/company/quantity-decimals`, { headers: auth, data: { quantity_decimals: decimals } })
+  expect(response.ok(), await response.text()).toBeTruthy()
+}
+
+test.afterEach(async ({ request }) => {
+  await setQuantityDecimals(request, { Authorization: `Bearer ${await apiLogin(request, ADMIN.email, ADMIN.password)}` }, 2)
+})
 
 /**
  * La web crea pedidos con productos reales (antes solo existía el pedido
@@ -892,6 +906,8 @@ test('sin el permiso Cambiar precio en pedidos el vendedor no escribe precios; c
 test('un producto por kilo con dos impuestos se pide con la lista del cliente y su factura lo imprime', async ({ page, request }) => {
   const token = await apiLogin(request, ADMIN.email, ADMIN.password)
   const auth = { Authorization: `Bearer ${token}` }
+  // This fruver weighs to the gram: three decimals in Configuración.
+  await setQuantityDecimals(request, auth, 3)
   const stamp = Date.now()
   const product = `Tomate chonto ${stamp}`
   const iva = `IVA 19% F${stamp}`

@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import authService from '../services/authService'
 import type { User, LoginCredentials, ChangePasswordData } from '../types'
 import type { OrderMode } from '../types/auth'
+import { setQuantityDecimals } from '../utils/money'
 
 export const useAuthStore = defineStore('auth', () => {
   // Estado
@@ -61,6 +62,17 @@ export const useAuthStore = defineStore('auth', () => {
   // Tables, customers or both: what the screens offer to take an order on.
   // Presentation only (the API takes an order with or without a table).
   const orderMode = computed((): OrderMode => user.value?.company?.order_mode ?? 'tables')
+
+  // Decimals of a weighed quantity on the screens (2 or 3): lineQuantity() writes with them.
+  const quantityDecimals = computed((): number => (user.value?.company?.quantity_decimals === 3 ? 3 : 2))
+  watch(quantityDecimals, decimals => setQuantityDecimals(decimals), { immediate: true })
+
+  /** Saves the decimals of a weighed quantity (admin) and returns the API's message. */
+  const setCompanyQuantityDecimals = async (decimals: number): Promise<string> => {
+    const { message, user: fresh } = await authService.updateQuantityDecimals(decimals)
+    user.value = fresh
+    return message
+  }
 
   /** Saves the company's order mode (admin) and returns the API's message. */
   const setOrderMode = async (mode: OrderMode): Promise<string> => {
@@ -193,6 +205,8 @@ export const useAuthStore = defineStore('auth', () => {
     mustChangePassword,
     canUseAccounting,
     orderMode,
+    quantityDecimals,
+    setCompanyQuantityDecimals,
     
     // Actions
     login,
