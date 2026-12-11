@@ -23,6 +23,8 @@ export interface CompanyUser {
   can_use_accounting: boolean
   /** "Cambiar precio en pedidos": a permission inside Pedidos, granted like can_charge_orders */
   can_change_order_prices?: boolean
+  /** "Crear clientes en pedidos": registers a customer while taking an order (POST /customers/quick) */
+  can_create_customers?: boolean
   /** "Fecha de ingreso a la empresa" (AAAA-MM-DD), optional; not the last sign-in. */
   hired_at: string | null
   last_login_at: string | null
@@ -42,6 +44,7 @@ export interface CreateUserPayload {
   can_edit_kardex?: boolean
   can_use_accounting?: boolean
   can_change_order_prices?: boolean
+  can_create_customers?: boolean
 }
 
 export interface UpdateUserPayload {
@@ -59,6 +62,7 @@ export interface UpdateUserPayload {
   can_edit_kardex?: boolean
   can_use_accounting?: boolean
   can_change_order_prices?: boolean
+  can_create_customers?: boolean
 }
 
 interface ApiEnvelope<T> {

@@ -378,3 +378,67 @@ test('el admin le da a un empleado el permiso de contabilidad y solo entonces ve
   await expect(page.getByRole('button', { name: 'Configurar contabilidad' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ver movimiento' })).toBeEnabled()
 })
+
+/**
+ * "Crear clientes en pedidos" lives inside Pedidos: a waiter without the
+ * Clientes module registers a customer while taking an order (the waiter app's
+ * "Nuevo cliente") only once the admin grants it, and still sees no other customer.
+ */
+test('el admin le da a un mesero el permiso de crear clientes en pedidos', async ({ page, request }) => {
+  await raisePlanLimits(request, { max_users: 50 })
+  const stamp = Date.now() % 1_000_000
+  const name = `Mesero Clientes ${stamp}`
+  const username = `mesero.clientes.${stamp}`
+  const adminAuth = { Authorization: `Bearer ${await apiLogin(request, ADMIN.email, ADMIN.password)}` }
+  const created = await request.post(`${API}/users`, {
+    headers: adminAuth,
+    data: { name, username, password: 'clave123', role: 'employee', permissions: ['orders'] },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  expect((await created.json()).data.can_create_customers).toBe(false)
+  // Signed in as the waiter app does: the business's code and the mobile device.
+  const waiterLogin = await request.post(`${API}/auth/login`, {
+    headers: { Accept: 'application/json' },
+    data: { login: username, password: 'clave123', company: COMPANY_SLUG, device: 'mobile' },
+  })
+  expect(waiterLogin.ok(), await waiterLogin.text()).toBeTruthy()
+  const waiter = { Authorization: `Bearer ${(await waiterLogin.json()).token}`, Accept: 'application/json' }
+  const waiterAuth = async () => waiter
+  const customer = { document_type: 'CC', document_number: String(5_200_000_000 + stamp), name: `Cliente Mesero ${stamp}`, phone: '3104445566' }
+
+  // Without it the API refuses.
+  const refused = await request.post(`${API}/customers/quick`, { headers: await waiterAuth(), data: customer })
+  expect(refused.status()).toBe(403)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginUI(page, ADMIN.email, ADMIN.password)
+  await page.goto('/empleados')
+  const dialog = page.getByRole('dialog')
+  const createCustomers = dialog.getByLabel('Crear clientes en pedidos', { exact: true })
+  const orders = dialog.getByLabel('Pedidos y mesas', { exact: true })
+  const row = page.locator('tbody tr', { hasText: name })
+  await row.getByRole('button', { name: `Editar a ${name}` }).click()
+  await expect(createCustomers).not.toBeChecked()
+  await expect(dialog.getByText('Registra un cliente nuevo (nombre, documento y teléfono) al tomar un pedido, también desde la app, sin ver los demás clientes')).toBeVisible()
+  // Without Pedidos there is no order to take a customer for.
+  await createCustomers.check()
+  await orders.uncheck()
+  await expect(createCustomers).toBeDisabled()
+  await orders.check()
+  await expect(createCustomers).toBeChecked()
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText('Empleado actualizado exitosamente')).toBeVisible()
+  await expect(row).toContainText('Crear clientes en pedidos')
+
+  // Granted: the customer is created and answered as the order's picker shows it.
+  const made = await request.post(`${API}/customers/quick`, { headers: await waiterAuth(), data: customer })
+  expect(made.status(), await made.text()).toBe(201)
+  expect(Object.keys((await made.json()).data).sort()).toEqual(['document_number', 'document_type', 'id', 'name', 'verification_digit'])
+  // The rest of the customers stays the Clientes module's.
+  expect((await request.get(`${API}/customers`, { headers: await waiterAuth() })).status()).toBe(403)
+
+  // Clientes shows it to the admin with its phone.
+  await page.goto('/clientes')
+  await page.getByRole('textbox', { name: /Buscar/ }).first().fill(customer.name)
+  await expect(page.locator('tbody tr', { hasText: customer.name })).toBeVisible()
+})

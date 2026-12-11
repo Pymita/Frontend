@@ -72,6 +72,14 @@
                     Cambiar precio en pedidos
                   </v-chip>
                   <v-chip
+                    v-if="feature === 'orders' && item.can_create_customers"
+                    size="x-small"
+                    class="mr-1 mb-1"
+                    variant="outlined"
+                  >
+                    Crear clientes en pedidos
+                  </v-chip>
+                  <v-chip
                     v-if="feature === 'inventory' && item.can_edit_kardex"
                     size="x-small"
                     class="mr-1 mb-1"
@@ -230,6 +238,14 @@
                       persistent-hint
                       density="compact"
                     />
+                    <v-checkbox
+                      v-model="createCustomers"
+                      label="Crear clientes en pedidos"
+                      :disabled="!formData.permissions.includes('orders')"
+                      hint="Registra un cliente nuevo (nombre, documento y teléfono) al tomar un pedido, también desde la app, sin ver los demás clientes"
+                      persistent-hint
+                      density="compact"
+                    />
                   </v-col>
                   <v-col v-if="feature === 'inventory'" cols="6">
                     <v-checkbox
@@ -374,6 +390,7 @@ const formData = ref({
   canEditKardex: false,
   canUseAccounting: false,
   canChangeOrderPrices: false,
+  canCreateCustomers: false,
 })
 
 // Cobrar is part of Pedidos: without it the box reads unchecked and nothing is granted.
@@ -389,6 +406,14 @@ const changeOrderStatus = computed({
   get: () => formData.value.canChangeOrderStatus && formData.value.permissions.includes('orders'),
   set: (value: boolean) => {
     formData.value.canChangeOrderStatus = value
+  },
+})
+
+// And registering a new customer while taking an order.
+const createCustomers = computed({
+  get: () => formData.value.canCreateCustomers && formData.value.permissions.includes('orders'),
+  set: (value: boolean) => {
+    formData.value.canCreateCustomers = value
   },
 })
 
@@ -441,6 +466,7 @@ const openDialog = (user?: CompanyUser) => {
         canEditKardex: user.can_edit_kardex,
         canUseAccounting: !!user.can_use_accounting,
         canChangeOrderPrices: !!user.can_change_order_prices,
+        canCreateCustomers: !!user.can_create_customers,
       }
     : {
         name: '',
@@ -458,6 +484,7 @@ const openDialog = (user?: CompanyUser) => {
         canEditKardex: false,
         canUseAccounting: false,
         canChangeOrderPrices: false,
+        canCreateCustomers: false,
       }
   dialog.value = true
 }
@@ -481,6 +508,7 @@ const save = async () => {
       can_edit_kardex: formData.value.role === 'employee' ? editKardex.value : undefined,
       can_use_accounting: formData.value.role === 'employee' ? useAccounting.value : undefined,
       can_change_order_prices: formData.value.role === 'employee' ? changeOrderPrices.value : undefined,
+      can_create_customers: formData.value.role === 'employee' ? createCustomers.value : undefined,
     }
 
     if (editing.value) {
