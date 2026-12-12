@@ -1835,7 +1835,7 @@ const BUSINESS_TYPE_PRESETS: Record<BusinessType, Feature[]> = {
   restaurant: ['orders', 'menu', 'inventory', 'recipes', 'customers', 'expenses', 'reports'],
   billiard: ['orders', 'menu', 'inventory', 'time_billing', 'customers', 'expenses', 'reports'],
   store: ['menu', 'inventory', 'customers', 'expenses', 'reports'],
-  recurring: ['customers', 'recurring_billing', 'expenses', 'reports'],
+  recurring: ['customers', 'recurring_billing', 'expenses', 'reports', 'reservations'],
   other: ALL_FEATURES,
 }
 
@@ -1849,6 +1849,7 @@ const featureLabels: Record<Feature, string> = {
   expenses: 'Gastos',
   reports: 'Reportes',
   recurring_billing: 'Facturación automática',
+  reservations: 'Reservas de espacios',
 }
 
 const featureLabel = (feature: Feature): string => featureLabels[feature] || feature
@@ -2198,6 +2199,8 @@ const tableLabels: Record<string, string> = {
   cash_sessions: 'Cierres de caja',
   recurring_invoices: 'Facturas y cuentas de cobro',
   recurring_invoice_payments: 'Abonos',
+  reservation_spaces: 'Espacios reservables',
+  reservations: 'Reservas',
   payment_methods: 'Formas de pago',
   withholding_concepts: 'Conceptos de retención',
   subscriptions: 'Suscripción',
