@@ -99,8 +99,6 @@ test('un residente pide el salón social en la página pública y la administrac
   const code = (await sent.getByLabel('Código de la reserva').textContent())!.trim()
   expect(code).toMatch(/^[A-Z2-9]{8}$/)
   await expect(sent).toContainText('Pendiente')
-  await pub.waitForTimeout(500)
-  await pub.screenshot({ path: '/Users/valentina.morales/Documents/Pymita/screenshots/dic-reservar-enviada-390.png' })
   await sent.getByRole('button', { name: 'Listo' }).click()
   // The calendar now says "Solicitado", never who.
   await expect(pub.getByRole('button', { name: /Solicitado: 2:00 p\. m\. a 6:00 p\. m\./ })).toBeVisible()
@@ -115,8 +113,6 @@ test('un residente pide el salón social en la página pública y la administrac
   const request_ = page.getByRole('article').or(page.locator('.v-card', { hasText: `Código ${code}` })).first()
   await expect(request_).toContainText(`Cliente registrado: ${resident}`)
   await expect(request_).toContainText('Llegamos a decorar a la 1:00 p. m.')
-  await page.waitForTimeout(500)
-  await page.screenshot({ path: '/Users/valentina.morales/Documents/Pymita/screenshots/dic-reservas-solicitudes-1440.png' })
   await request_.getByRole('button', { name: 'Aprobar' }).click()
   await expect(page.getByText(`Aprobaste la reserva de ${resident}.`)).toBeVisible()
 
@@ -131,7 +127,6 @@ test('un residente pide el salón social en la página pública y la administrac
   await expect(page.getByText('Bloqueaste Salón social: nadie puede pedirlo en esas fechas.')).toBeVisible()
   await showMonthOf(page, day)
   await expect(page.getByRole('button', { name: new RegExp(`^Aprobada de Salón social, ${resident}`) })).toBeVisible()
-  await page.screenshot({ path: '/Users/valentina.morales/Documents/Pymita/screenshots/dic-reservas-calendario-1440.png' })
   // The chip opens the booking with who asked, what for and who approved it.
   await page.getByRole('button', { name: new RegExp(`^Aprobada de Salón social, ${resident}`) }).click()
   const detail = page.getByRole('dialog')
@@ -149,7 +144,5 @@ test('un residente pide el salón social en la página pública y la administrac
   await showMonthOf(pub, blocked)
   await expect(pub.getByRole('button', { name: 'Ocupado: todo el día' })).toBeVisible()
   await expect(pub.getByText('Mantenimiento del piso')).toHaveCount(0)
-  await pub.waitForTimeout(500)
-  await pub.screenshot({ path: '/Users/valentina.morales/Documents/Pymita/screenshots/dic-reservar-calendario-390.png', fullPage: true })
   await resident_.close()
 })
