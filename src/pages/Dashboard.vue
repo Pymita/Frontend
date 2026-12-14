@@ -29,6 +29,8 @@
       </div>
     </v-alert>
 
+    <ReservationsSummaryCard v-if="takesReservations" />
+
     <v-alert v-if="loadError" type="error" variant="tonal" class="mb-4">
       <div class="d-flex align-center flex-wrap ga-3">
         <span>{{ loadError }}</span>
@@ -322,6 +324,8 @@ import {
   type SetupStep,
 } from '@/services/dashboardService'
 import { useAuthStore } from '@/stores/auth'
+import ReservationsSummaryCard from '@/components/ReservationsSummaryCard.vue'
+import { effectiveFeatures as featuresOf } from '@/types/auth'
 import type { Feature } from '@/types/auth'
 import { errorMessage } from '@/utils/errors'
 import { fonts } from '@/theme'
@@ -335,6 +339,8 @@ ChartJS.defaults.font.family = fonts.body
 
 const theme = useTheme()
 const authStore = useAuthStore()
+// Reservas: the days taken and the requests waiting, on top for whoever manages them.
+const takesReservations = computed(() => featuresOf(authStore.user).includes('reservations'))
 // On a phone the three origins fit one row only as small buttons.
 const { xs } = useDisplay()
 

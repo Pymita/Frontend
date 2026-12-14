@@ -311,6 +311,8 @@ const allMenuItems: MenuItem[] = [
     group: 'Operación',
   },
   { title: 'Clientes', icon: 'mdi-account-multiple', route: '/clientes', feature: 'customers', group: 'Administración' },
+  // In the section that folds: with every module the fixed ones must fit at 700 px, and Inicio links to it.
+  { title: 'Reservas', icon: 'mdi-calendar-check', route: '/reservas', feature: 'reservations', group: 'Administración' },
   { title: 'Gastos', icon: 'mdi-cash-multiple', route: '/gastos', feature: 'expenses', group: 'Administración' },
   { title: 'Informes', icon: 'mdi-file-chart-outline', route: '/informes', exact: true, feature: 'reports', group: 'Administración' },
   { title: 'Finanzas', icon: 'mdi-finance', route: '/finanzas', requiresAdmin: true, group: 'Administración' },
@@ -491,6 +493,11 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* Vuetify's nav list leaves 4px between items: with every module (Reservas
+   included) the whole menu must still fit at 900px, and each item keeps its 30px. */
+.v-navigation-drawer .v-list--nav .v-list-item:not(:only-child) {
+  margin-bottom: 2px;
+}
 .v-list-item--active::before {
   content: '';
   position: absolute;
