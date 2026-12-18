@@ -1,17 +1,18 @@
 <template>
   <v-container fluid :class="{ 'pa-0': embedded }">
-    <!-- Dentro del plano del salón: la mesa elegida, sin encabezado ni filtros. -->
+    <!-- Dentro del plano del salón (la mesa elegida) o de una orden de trabajo (su cuenta), sin encabezado ni filtros. -->
     <div v-if="embedded" class="d-flex align-center justify-space-between flex-wrap ga-2 mb-3">
       <span class="text-body-2 text-medium-emphasis">
-        {{ orders.length ? 'Pedido abierto de la mesa' : 'La mesa no tiene pedidos por cobrar.' }}
+        <template v-if="workOrderId">{{ orders.length ? 'Cuenta abierta de la orden' : 'La orden no tiene una cuenta por cobrar.' }}</template>
+        <template v-else>{{ orders.length ? 'Pedido abierto de la mesa' : 'La mesa no tiene pedidos por cobrar.' }}</template>
       </span>
       <LockableButton
-        v-if="canManageOrders && !orders.length"
+        v-if="canManageOrders && !orders.length && !workOrderClosed"
         icon="mdi-plus"
         color="primary"
         @click="openNuevoPedidoDialog"
       >
-        Nuevo pedido en esta mesa
+        {{ workOrderId ? 'Agregar repuestos y mano de obra' : 'Nuevo pedido en esta mesa' }}
       </LockableButton>
     </div>
 
@@ -157,6 +158,10 @@
                   <span v-if="item.number" class="text-caption text-medium-emphasis ml-2">#{{ item.number }}</span>
                   <!-- Only a registered customer: the waiter app writes the table's name in customer_name. -->
                   <div v-if="item.dining_table && item.customer_id" class="text-caption text-medium-emphasis">{{ item.customer_name }}</div>
+                  <!-- The account of a work order (Taller): its code and plate. -->
+                  <div v-if="item.work_order" class="text-caption text-medium-emphasis">
+                    {{ item.work_order.code }}{{ item.work_order.plate ? ` · ${item.work_order.plate}` : '' }}
+                  </div>
                 </div>
               </div>
             </template>
@@ -1128,7 +1133,7 @@
       <v-card>
         <v-card-title class="bg-primary">
           <v-icon start>mdi-receipt-text-plus</v-icon>
-          Nuevo pedido
+          {{ workOrderId ? 'Repuestos y mano de obra' : 'Nuevo pedido' }}
         </v-card-title>
         <v-card-text class="pt-4">
           <!-- Segment, customer and table side by side, in that order: the segment
@@ -1404,7 +1409,15 @@ import type { OrderGuest, PriceListOverride } from '@/services/ordersService';
 
 // El plano del salón monta esta misma página para una mesa: se gestiona el
 // pedido ahí sin duplicar la lógica de cobro, productos y descuentos.
-const props = defineProps<{ tableId?: number | null; embedded?: boolean }>();
+const props = defineProps<{
+  tableId?: number | null;
+  embedded?: boolean;
+  /** Embedded in a work order (Taller): its open account, created for its customer. */
+  workOrderId?: number | null;
+  workOrderCustomerId?: number | null;
+  /** A delivered or cancelled work order takes no new account; an open one is still charged. */
+  workOrderClosed?: boolean;
+}>();
 const emit = defineEmits<{ changed: [] }>();
 
 // Vuetify lo tipa como string[], pero compara contra item-value (el id numérico).
@@ -1560,7 +1573,7 @@ const newOrderCount = ref(0);
 // Tables, customers or both (Configuración): what this page offers to take an order on.
 const orderMode = computed(() => authStore.orderMode);
 // The floor plan opens it on a table, whatever the mode.
-const newOrderTakesTables = computed(() => !!props.tableId || orderMode.value !== 'customers');
+const newOrderTakesTables = computed(() => !props.workOrderId && (!!props.tableId || orderMode.value !== 'customers'));
 // Nuevo pedido's first row shares the width among the fields it shows.
 const newOrderFieldCols = computed(() => 12 / ((segments.value.length ? 1 : 0) + 1 + (newOrderTakesTables.value ? 1 : 0)));
 const searchCopy = computed(() => ({
@@ -1836,6 +1849,7 @@ const fetchOrders = async (query: PageQuery): Promise<PaginatedResponse<Order>> 
   if (props.embedded) {
     const data = await ordersService.getAll({
       ...(props.tableId ? { dining_table_id: props.tableId } : {}),
+      ...(props.workOrderId ? { work_order_id: props.workOrderId } : {}),
       open: true,
     });
     return { data, meta: { current_page: 1, per_page: data.length, total: data.length, last_page: 1 } };
@@ -2664,7 +2678,7 @@ const openNuevoPedidoDialog = async () => {
   await segmentsLoaded;
   nuevoPedido.value = {
     dining_table_id: props.tableId ?? null,
-    customer_id: null,
+    customer_id: props.workOrderCustomerId ?? null,
     notes: '',
     items: [],
     guest_names: {},
@@ -2741,6 +2755,7 @@ const crearPedido = async () => {
   try {
     await ordersService.create({
       dining_table_id: nuevoPedido.value.dining_table_id,
+      ...(props.workOrderId ? { work_order_id: props.workOrderId } : {}),
       customer_id: nuevoPedido.value.customer_id ?? undefined,
       notes: nuevoPedido.value.notes || undefined,
       items: nuevoPedido.value.items.map(linePayload),
@@ -2751,14 +2766,14 @@ const crearPedido = async () => {
       ...(byPerson ? { time_players: nuevoPedido.value.time_players } : {}),
     });
 
-    showMessage(nuevoPedido.value.items.length === 0 ? 'Mesa abierta: el tiempo empezó a contar' : 'Pedido creado');
+    showMessage(nuevoPedido.value.items.length === 0 ? 'Mesa abierta: el tiempo empezó a contar' : props.workOrderId ? 'Agregaste la cuenta de la orden' : 'Pedido creado');
     nuevoPedidoDialog.value = false;
     loadOrders();
   } catch (error: any) {
     // La mesa ya tiene un pedido abierto: el backend devuelve cuál es.
     const activo = error.response?.data?.active_order;
 
-    if (activo) {
+    if (activo && !props.workOrderId) {
       const which = activo.number ? `abierto el pedido #${activo.number}` : 'un pedido abierto';
       showMessage(`La mesa ya tiene ${which}: agrégale los productos desde ahí.`, 'error');
     } else {

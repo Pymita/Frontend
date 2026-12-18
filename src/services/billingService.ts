@@ -476,6 +476,15 @@ export const billingService = {
     return response.data.data
   },
 
+  /**
+   * A customer registered while working (taking an order, receiving a
+   * vehicle): `POST /customers/quick`, open to whoever may create customers
+   * there; it answers as the lookup does.
+   */
+  async quickCreateCustomer(data: { document_type: string; document_number: string; name: string; phone?: string; email?: string }): Promise<{ data: CustomerLookup; message: string }> {
+    return (await api.post('/customers/quick', data)).data
+  },
+
   async createCustomer(data: CustomerPayload): Promise<Customer> {
     const response = await api.post<ApiResponse<Customer>>('/customers', data)
     return response.data.data
