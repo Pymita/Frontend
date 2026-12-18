@@ -358,11 +358,13 @@
 import { computed, onMounted, ref } from 'vue'
 import DateField from '@/components/DateField.vue'
 import LockableButton from '@/components/LockableButton.vue'
+import { useChangeMarker } from '@/composables/useLiveRefresh'
 import ReservationFacts from '@/components/ReservationFacts.vue'
 import ReservationMonth, { type MonthItem } from '@/components/ReservationMonth.vue'
 import {
   RESERVATION_STATUS_COLORS,
   RESERVATION_STATUS_LABELS,
+  RESERVATIONS_CHANGES,
   reservationsService,
   spokenTime,
   spokenWindow,
@@ -612,6 +614,19 @@ onMounted(async () => {
   await loadSpaces()
   await Promise.all([loadMonth(), loadPending()])
 })
+
+// Requests from the public page, decisions made at another desk and
+// cancellations by the requester show up without leaving and coming back.
+useChangeMarker<{ version: string; pending: number }>(
+  RESERVATIONS_CHANGES,
+  async (next, previous) => {
+    await Promise.all([loadSpaces(), loadMonth(), loadPending()])
+    if (next.pending > previous.pending) {
+      notify(next.pending - previous.pending === 1 ? 'Llegó una solicitud nueva.' : `Llegaron ${next.pending - previous.pending} solicitudes nuevas.`)
+    }
+  },
+  10000,
+)
 </script>
 
 <style scoped>

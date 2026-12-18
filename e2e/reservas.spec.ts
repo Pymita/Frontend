@@ -146,3 +146,46 @@ test('un residente pide el salón social en la página pública y la administrac
   await expect(pub.getByText('Mantenimiento del piso')).toHaveCount(0)
   await resident_.close()
 })
+
+/**
+ * The admin keeps Reservas (and Inicio) open: a request from the public page
+ * shows up on its own, with a notice, without leaving and coming back.
+ */
+test('una solicitud nueva aparece sola en Reservas y en Inicio, sin volver a entrar', async ({ page, request }) => {
+  const company = await createCompany(request, 'conjunto-refresco', { business_type: 'recurring' })
+  const auth = { Authorization: `Bearer ${company.token}`, Accept: 'application/json' }
+  const slug = (await (await request.get(`${API}/auth/me`, { headers: auth })).json()).user.company.slug as string
+  const space = await request.post(`${API}/reservation-spaces`, {
+    headers: auth,
+    data: { name: 'Zona BBQ', zone: 'Torre 2', opens_at: '08:00', closes_at: '22:00', min_hours: 2, max_hours: 6, lead_days: 1, horizon_days: 60 },
+  })
+  expect(space.status()).toBe(201)
+  const spaceId = (await space.json()).data.id as number
+  const ask = async (name: string, date: string) => {
+    const response = await request.post(`${API}/public/reservations/${slug}`, {
+      headers: { Accept: 'application/json' },
+      data: {
+        space_id: spaceId, date, start_time: '10:00', end_time: '12:00', name, document_number: '80123456',
+        phone: '3001112233', guests: 10, event: 'Asado familiar', accept_privacy: true,
+      },
+    })
+    expect(response.status()).toBe(201)
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginUI(page, company.credentials.email, company.credentials.password)
+  await page.goto('/reservas')
+  await page.getByRole('tab', { name: /Solicitudes/ }).click()
+  await expect(page.getByText('Beto Vecino')).toHaveCount(0)
+
+  await ask('Beto Vecino', isoIn(5))
+  await expect(page.getByText('Llegó una solicitud nueva.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.v-card', { hasText: 'Beto Vecino' }).first()).toContainText('Asado familiar')
+
+  // Inicio too: the card picks up the next one on its own.
+  await page.goto('/dashboard')
+  await expect(page.getByRole('link', { name: '1 solicitud por responder' })).toBeVisible()
+  await ask('Carla Vecina', isoIn(6))
+  await expect(page.getByRole('link', { name: '2 solicitudes por responder' })).toBeVisible({ timeout: 25_000 })
+  await expect(page.getByText('Zona BBQ (Torre 2): 10:00 a. m. a 12:00 p. m. · Carla Vecina, por aprobar')).toBeVisible()
+})
