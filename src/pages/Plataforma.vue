@@ -1826,6 +1826,7 @@ const businessTypeOptions = [
   { value: 'billiard', title: 'Billar' },
   { value: 'store', title: 'Tienda' },
   { value: 'recurring', title: 'Cobro mensual (conjuntos, edificios, parqueaderos)' },
+  { value: 'workshop', title: 'Taller / Vehículos (talleres, concesionarios, motos)' },
   { value: 'other', title: 'Otro (todo activo)' },
 ]
 
@@ -1836,6 +1837,7 @@ const BUSINESS_TYPE_PRESETS: Record<BusinessType, Feature[]> = {
   billiard: ['orders', 'menu', 'inventory', 'time_billing', 'customers', 'expenses', 'reports'],
   store: ['menu', 'inventory', 'customers', 'expenses', 'reports'],
   recurring: ['customers', 'recurring_billing', 'expenses', 'reports', 'reservations'],
+  workshop: ['orders', 'menu', 'inventory', 'customers', 'expenses', 'reports', 'workshop'],
   other: ALL_FEATURES,
 }
 
@@ -1850,6 +1852,7 @@ const featureLabels: Record<Feature, string> = {
   reports: 'Reportes',
   recurring_billing: 'Facturación automática',
   reservations: 'Reservas de espacios',
+  workshop: 'Taller',
 }
 
 const featureLabel = (feature: Feature): string => featureLabels[feature] || feature
@@ -2201,6 +2204,8 @@ const tableLabels: Record<string, string> = {
   recurring_invoice_payments: 'Abonos',
   reservation_spaces: 'Espacios reservables',
   reservations: 'Reservas',
+  vehicles: 'Vehículos',
+  work_orders: 'Órdenes de trabajo',
   payment_methods: 'Formas de pago',
   withholding_concepts: 'Conceptos de retención',
   subscriptions: 'Suscripción',
