@@ -347,6 +347,7 @@ const featureLabels: Record<Feature, string> = {
   reports: 'Inicio, ventas y reportes',
   recurring_billing: 'Facturación automática y cartera',
   reservations: 'Reservas de espacios',
+  consignment: 'Inventario en consignación',
 }
 const featureLabel = (feature: Feature): string => featureLabels[feature] || feature
 

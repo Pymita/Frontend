@@ -47,6 +47,9 @@ export interface Product {
   price_list_prices?: ProductListPrice[];
   /** How an order takes those prices (absent on old payloads: by the customer) */
   price_list_mode?: PriceListMode;
+  /** Consignación: the supplier who owns its units (set from Consignación, never from the product form) */
+  consignor_id?: number | null;
+  consignor?: { id: number; name: string } | null;
 }
 
 /** `customer`: the customer's (or its segment's) list by itself; `seller`: the seller picks on the line; `both`. */

@@ -16,6 +16,7 @@ export type Feature =
   | 'reports'
   | 'recurring_billing'
   | 'reservations'
+  | 'consignment'
 
 export const ALL_FEATURES: Feature[] = [
   'orders',
@@ -28,6 +29,7 @@ export const ALL_FEATURES: Feature[] = [
   'reports',
   'recurring_billing',
   'reservations',
+  'consignment',
 ]
 
 /** Acceso por defecto de un empleado sin permisos explícitos (espejo del backend) */
