@@ -127,7 +127,7 @@
                       </v-btn-toggle>
                     </td>
                     <td>
-                      <v-text-field v-model="point.note" density="compact" hide-details :disabled="closed" :aria-label="`Nota de ${point.label}`" />
+                      <v-text-field v-model="point.note" density="compact" hide-details class="note-field" :disabled="closed" :aria-label="`Nota de ${point.label}`" />
                     </td>
                   </tr>
                 </tbody>
@@ -469,5 +469,8 @@ onMounted(load)
 }
 .preline {
   white-space: pre-line;
+}
+.note-field {
+  min-width: 220px;
 }
 </style>
