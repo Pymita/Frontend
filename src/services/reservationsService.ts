@@ -149,6 +149,9 @@ export const reservationsService = {
   },
 }
 
+/** The marker Reservas and the Inicio card poll to reload when something changed. */
+export const RESERVATIONS_CHANGES = '/reservations/changes'
+
 export const RESERVATION_STATUS_LABELS: Record<ReservationStatus, string> = {
   pending: 'Pendiente',
   approved: 'Aprobada',

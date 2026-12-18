@@ -36,7 +36,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RESERVATION_STATUS_COLORS, reservationsService, spokenDay, spokenTime, upperFirst, type Reservation } from '@/services/reservationsService'
+import { RESERVATION_STATUS_COLORS, RESERVATIONS_CHANGES, reservationsService, spokenDay, spokenTime, upperFirst, type Reservation } from '@/services/reservationsService'
+import { useChangeMarker } from '@/composables/useLiveRefresh'
 import { toIsoDate } from '@/utils/dates'
 
 const loading = ref(true)
@@ -72,7 +73,7 @@ const chipText = (item: Reservation): string => {
   return `${place}: ${hours} · ${who}`
 }
 
-onMounted(async () => {
+const load = async () => {
   try {
     const { data, pending: count } = await reservationsService.list({ from: isoIn(0), to: isoIn(13) })
     reservations.value = data
@@ -82,5 +83,9 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
+// A request from the public page shows up without leaving and coming back.
+useChangeMarker(RESERVATIONS_CHANGES, () => load(), 15000)
 </script>
