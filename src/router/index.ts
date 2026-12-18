@@ -27,6 +27,7 @@ const Privacidad = () => import('../pages/Privacidad.vue')
 const Terminos = () => import('../pages/Terminos.vue')
 const ReservarEspacio = () => import('../pages/ReservarEspacio.vue')
 const Reservas = () => import('../pages/Reservas.vue')
+const Consignacion = () => import('../pages/Consignacion.vue')
 
 const storedUser = (): { must_change_password?: boolean } | null => {
   try {
@@ -113,6 +114,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'Reservas',
     component: Reservas,
     meta: { requiresAuth: true, feature: 'reservations' }
+  },
+  {
+    path: '/consignacion',
+    name: 'Consignacion',
+    component: Consignacion,
+    meta: { requiresAuth: true, feature: 'consignment' }
   },
   {
     path: '/dashboard',
@@ -329,6 +336,7 @@ export const setupRouterGuards = (router: any) => {
         expenses: '/gastos',
         recurring_billing: '/facturacion-automatica',
         reservations: '/reservas',
+        consignment: '/consignacion',
       }
       const fallback = features.map(f => featureHome[f]).find(Boolean)
       // No allowed page or already there: let it pass (the backend still enforces 403).

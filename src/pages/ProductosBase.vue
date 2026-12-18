@@ -188,6 +188,10 @@
             <template #item.name="{ item }">
               {{ item.name }}
               <v-chip v-if="item.is_combo" size="x-small" variant="tonal" prepend-icon="mdi-package-variant-closed" class="ml-1">Combo</v-chip>
+              <!-- Its units are a supplier's: they come in and are settled in Consignación. -->
+              <v-chip v-if="item.consignor" size="x-small" variant="tonal" color="secondary" prepend-icon="mdi-handshake-outline" class="ml-1">
+                Consignación: {{ item.consignor.name }}
+              </v-chip>
               <v-chip v-if="item.active === false" size="x-small" variant="tonal" class="ml-1">Inactivo</v-chip>
             </template>
             <template #item.category="{ item }">

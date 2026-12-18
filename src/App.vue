@@ -297,6 +297,7 @@ const allMenuItems: MenuItem[] = [
   { title: 'Productos', icon: 'mdi-package-variant', route: '/productos-base', feature: 'inventory', group: 'Catálogo' },
   { title: 'Recetas', icon: 'mdi-food-variant', route: '/recetas', feature: 'recipes', group: 'Catálogo' },
   { title: 'Kardex', icon: 'mdi-clipboard-text-clock', route: '/kardex', feature: 'inventory', group: 'Catálogo' },
+  { title: 'Consignación', icon: 'mdi-handshake-outline', route: '/consignacion', feature: 'consignment', group: 'Catálogo' },
   { title: 'Variantes', icon: 'mdi-tag-multiple', route: '/tipos-producto', requiresAdmin: true, feature: 'menu', group: 'Catálogo' },
   { title: 'Facturación automática', icon: 'mdi-calendar-sync', route: '/facturacion-automatica', feature: 'recurring_billing', group: 'Operación' },
   { title: 'Cartera', icon: 'mdi-wallet', route: '/cartera', feature: ['customers', 'recurring_billing'], group: 'Operación' },
@@ -493,10 +494,14 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* Vuetify's nav list leaves 4px between items: with every module (Reservas
-   included) the whole menu must still fit at 900px, and each item keeps its 30px. */
+/* Vuetify's nav list leaves 4px between items and 32px per section title:
+   with every module (Reservas and Consignación included) the whole menu must
+   still fit at 900px, and each item keeps its 30px. */
 .v-navigation-drawer .v-list--nav .v-list-item:not(:only-child) {
-  margin-bottom: 2px;
+  margin-bottom: 1px;
+}
+.v-navigation-drawer .v-list-subheader {
+  min-height: 24px;
 }
 .v-list-item--active::before {
   content: '';
