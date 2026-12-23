@@ -319,7 +319,8 @@ const allMenuItems: MenuItem[] = [
   { title: 'Empleados', icon: 'mdi-account-cog', route: '/empleados', requiresAdmin: true, group: 'Administración' },
   { title: 'Configuración', icon: 'mdi-cog', route: '/configuracion', requiresAdmin: true, group: 'Administración' },
   { title: 'Empresas', icon: 'mdi-domain', route: '/plataforma', exact: true, superAdminOnly: true, group: 'Plataforma' },
-  // The tenant's two modules, in the tenant's order, as the platform's billing company (12.1).
+  { title: 'Cobros', icon: 'mdi-cash-clock', route: '/plataforma/cobros', superAdminOnly: true, group: 'Plataforma' },
+  // The tenant's two modules, in the tenant's order, with the detail of those charges (12.1).
   { title: 'Facturación automática', icon: 'mdi-calendar-sync', route: '/plataforma/facturacion-automatica', superAdminOnly: true, group: 'Plataforma' },
   { title: 'Cartera', icon: 'mdi-wallet', route: '/plataforma/cartera', superAdminOnly: true, group: 'Plataforma' },
   { title: 'Vendedores', icon: 'mdi-account-tie', route: '/plataforma/vendedores', superAdminOnly: true, group: 'Plataforma' },
