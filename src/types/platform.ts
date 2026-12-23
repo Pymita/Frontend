@@ -2,6 +2,8 @@
  * Tipos del panel de plataforma (solo super admins)
  */
 
+import type { BusinessForm } from '../services/billingService'
+import type { DocumentBusiness } from '../utils/printDocuments'
 import type { BusinessType, Feature, OrderMode, SubscriptionStatus } from './auth'
 
 export interface PlatformSubscription {
@@ -28,9 +30,9 @@ export interface PlatformCompany {
   is_template: boolean
   /** A demo or a copy to try things: out of Novedades, Ventas and the commissions */
   is_test: boolean
-  /** Its Clientes, Facturación automática and Cartera bill the other companies */
+  /** Marked before Cobros existed: a company of the panel whose data the cuentas de cobro go out with */
   is_platform_biller: boolean
-  /** Datos del negocio's NIT: the document of its customer in the billing company */
+  /** Datos del negocio's NIT: the document its cuentas de cobro go to */
   nit?: string | null
   /** Lista efectiva (preset del tipo o personalizada) */
   modules: Feature[]
@@ -48,26 +50,72 @@ export interface PlatformCompany {
   data_deleted_at: string | null
   subscription: PlatformSubscription | null
   /**
-   * What it owes the platform's billing company, read from that company's
-   * Cartera (only in the list); null while no company bills the platform.
+   * What it owes Servify, read from Plataforma's Cartera (only in the list);
+   * null until Datos de Servify is filled in.
    */
   billing?: CompanyBillingSummary | null
 }
 
-/** al día, por pagar (nothing past its due date), en mora, or not linked to a customer yet. */
+/** al día, por pagar (nothing past its due date), en mora, or without a cuenta de cobro ever (its NIT is missing). */
 export type CompanyBillingStatus = 'up_to_date' | 'pending' | 'overdue' | 'unlinked'
 
 export interface CompanyBillingSummary {
   status: CompanyBillingStatus
-  /** The billing company's customer that is this company */
+  /** The customer of Plataforma's Cartera that is this company */
   customer_id: number | null
   customer_name?: string
   balance?: number
   overdue_balance?: number
 }
 
-/** The company's data for its customer in the billing company; an existing customer with that document is reused. */
-export interface LinkBillingCustomerPayload {
+/** Datos de Servify: the header of the cuentas de cobro, and the number they go on from. */
+export interface PlatformIssuer extends Partial<DocumentBusiness> {
+  configured: boolean
+  next_number: number
+}
+
+export type IssuerPayload = BusinessForm & { next_number: number | null }
+
+/**
+ * What happens in a month to a company's fee: with its cuenta de cobro, still
+ * without it, paid beyond that month, or something missing to issue it.
+ */
+export type ChargeState = 'billed' | 'to_bill' | 'paid_ahead' | 'no_document' | 'no_price' | 'no_subscription' | 'inactive'
+
+export interface PlatformCharge {
+  company_id: number
+  name: string
+  active: boolean
+  monthly_price: number | null
+  paid_until: string | null
+  subscription_status: SubscriptionStatus | null
+  customer_id: number | null
+  /** Who the cuenta de cobro goes to */
+  billing_data: { name: string; document_type: string; document_number: string | null; email: string | null; phone: string | null }
+  balance: number
+  overdue_balance: number
+  state: ChargeState
+  /** The cuenta de cobro of the month */
+  invoice: { id: number; number: string; due_date: string | null; total: number; balance: number } | null
+}
+
+export interface PlatformCharges {
+  month: string
+  issuer: PlatformIssuer
+  rows: PlatformCharge[]
+  summary: {
+    to_bill_count: number
+    to_bill_total: number
+    balance: number
+    overdue_count: number
+    overdue_balance: number
+    /** Subscription payments of the month, the figure Ventas shows */
+    collected: number
+  }
+}
+
+/** Who the company's cuentas de cobro go to; its own settings never change. */
+export interface BillingDataPayload {
   name: string
   document_type: string
   document_number: string
@@ -151,7 +199,7 @@ export interface PlatformPayment {
   notes?: string | null
   /** How its money was shared, frozen when it was registered */
   split: SplitLine[]
-  /** The recibo de caja (RC-n) of the billing company it came from */
+  /** The recibo de caja (RC-n) of Plataforma's Cartera it came from */
   billing_receipt_number?: number | null
 }
 
@@ -217,7 +265,7 @@ export interface RegisterPaymentPayload {
   paid_at?: string
   notes?: string
   /**
-   * With the platform's billing company: `abono` also records it in its
+   * With Datos de Servify filled in: `abono` also records it in Plataforma's
    * Cartera (a new recibo de caja, after issuing the months paid when it
    * owes less); `receipt` says it IS the recibo `receipt_number` already
    * there. Either way it counts once in Ventas.
@@ -373,7 +421,7 @@ export interface PlatformActivity {
   overdue: (ActivityCompany & { status: SubscriptionStatus; period_end: string | null; monthly_price: number | null })[]
   signed_in: number
   idle: (ActivityCompany & { last_login_at: string | null; status: SubscriptionStatus | null })[]
-  /** Companies with an overdue balance with the platform's billing company */
+  /** Companies with an overdue balance with Servify */
   billing_overdue?: (ActivityCompany & { overdue_balance: number; balance: number })[]
   /** The platform's own recurring expenses (the billing company's Gastos) overdue or due within 7 days */
   expenses_due?: { id: number; concept: string; next_due_on: string; estimated_amount: number; overdue: boolean }[]

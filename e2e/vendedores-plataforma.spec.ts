@@ -669,196 +669,196 @@ test('la plataforma le dicta una contraseña temporal a una dueña y al entrar d
   await expect(page.locator('.v-app-bar-title')).toHaveText('Inicio')
 })
 
+/** Datos de Servify, as the form of Cobros sends them. */
+const ISSUER = {
+  legal_name: 'Servify POS E2E',
+  nit: '43999111',
+  address: 'Calle 10 # 5-20',
+  phone: '3000000000',
+  document_notes: 'Bancolombia ahorros 123-456789-00',
+}
+
+/** A company with its monthly price, due this month, and its admin able to sign in. */
+const payingCompany = async (request: any, auth: Record<string, string>, name: string, price: number, day: string) => {
+  const created = await request.post(`${API}/platform/companies`, {
+    headers: auth,
+    data: { name, admin: { name: 'Dueña', email: `cobros.${Date.now()}.${Math.floor(Math.random() * 1e6)}@e2e.test`, password: 'clave1234' } },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const id = (await created.json()).data.id
+  const saved = await request.put(`${API}/platform/companies/${id}/subscription`, {
+    headers: auth,
+    data: { monthly_price: price, status: 'active', current_period_end: day },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  return id as number
+}
+
 /**
- * The platform bills its companies as any business bills its customers
- * (12.1): Plataforma only marks the billing company and links each company
- * to its customer there (created from the company's data, with its fee).
- * The charge is then Facturación automática's and Cartera's, worked by the
- * billing company's own admin; a payment registered in Plataforma is its
- * abono there, and Empresas reads the balance back.
+ * Plataforma › Cobros (12.1): Servify has no company of its own. Its data are
+ * filled in once and every company is charged with the price and the cutoff
+ * it already has: the cuenta de cobro, the payment and its receipt.
  */
-test('la plataforma vincula una empresa como cliente de su empresa que factura y el cobro vive en sus módulos', async ({ page, browser, request }) => {
+test('cobros: con los datos de Servify se genera la cuenta de cobro de cada empresa y se registra su pago', async ({ page, request }) => {
   const token = await apiLogin(request, PLATFORM.email, PLATFORM.password)
   const auth = { Authorization: `Bearer ${token}` }
   const stamp = Date.now()
-  const billerName = `SERVIFYPOS E2E ${stamp}`
   const clientName = `Todo Urabá E2E ${stamp}`
   const { nit, digit } = uniqueNit('8')
+  const today = new Date()
+  const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  await payingCompany(request, auth, clientName, 119000, iso(today))
+  const configured = (await (await request.get(`${API}/platform/issuer`, { headers: auth })).json()).data.configured
 
-  const biller = await request.post(`${API}/platform/companies`, {
-    headers: auth,
-    data: { name: billerName, business_type: 'recurring', admin: { name: 'Valentina', email: `biller.${stamp}@e2e.test`, password: 'clave1234' } },
-  })
-  expect(biller.status()).toBe(201)
-  const billerId = (await biller.json()).data.id
-  const client = await request.post(`${API}/platform/companies`, {
-    headers: auth,
-    data: { name: clientName, email: `gerencia.${stamp}@e2e.test`, admin: { name: 'Dueño', email: `uraba.${stamp}@e2e.test`, password: 'clave1234' } },
-  })
-  const clientId = (await client.json()).data.id
-  expect((await request.put(`${API}/platform/companies/${clientId}/subscription`, { headers: auth, data: { monthly_price: 119000 } })).status()).toBe(200)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginUI(page, PLATFORM.email, PLATFORM.password)
+  await sidebarItem(page, 'Cobros').click()
+  await expect(page).toHaveURL(/\/plataforma\/cobros$/)
 
-  try {
-    // Plataforma: the billing company is marked on its row; another one asks before taking its place.
-    page.on('dialog', dialog => dialog.accept())
-    await loginUI(page, PLATFORM.email, PLATFORM.password)
-    await page.locator('.v-data-table-footer__items-per-page .v-select').click()
-    await page.getByRole('option', { name: 'Todos' }).click()
-    await page.getByRole('button', { name: `Facturar la plataforma con ${billerName}` }).click()
-    await expect(page.getByRole('region', { name: 'Facturación de la plataforma' })).toContainText(`Salen a nombre de ${billerName}`)
-    // The billing company is the platform's own: "La mía", not a customer.
-    await expect(page.locator('tr', { hasText: billerName })).toHaveCount(0)
-    await page.getByRole('radio', { name: /^La mía/ }).click()
-    await expect(page.locator('tr', { hasText: billerName })).toContainText('Factura la plataforma')
-    await page.getByRole('radio', { name: /^Reales/ }).click()
-
-    // Linking creates its customer there with the company's data and its fee.
-    const row = page.locator('tr', { hasText: clientName })
-    await expect(row).toContainText('Sin vincular')
-    await row.getByRole('button', { name: 'Vincular' }).click()
+  // First time only (a retry finds them saved): nothing is issued until Servify's data are in.
+  if (!configured) {
+    await expect(page.getByText('Primero completa los datos de Servify')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Generar/ })).toHaveCount(0)
+    await page.screenshot({ path: '../screenshots/cobros-sin-datos-1440.png' })
+    await page.getByRole('button', { name: 'Completar datos' }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('su cuota de $119.000')
-    await expect(field(page, 'Correo (opcional)').locator('input')).toHaveValue(`gerencia.${stamp}@e2e.test`)
-    await field(page, 'Número de documento').locator('input').fill(nit)
-    await expect(dialog).toContainText(`DV ${digit}`)
-    await dialog.getByRole('button', { name: 'Vincular' }).click()
-    await expect(page.getByText(`Se creó el cliente ${clientName} en ${billerName}, con su cuota de $119.000 en Facturación automática.`)).toBeVisible()
-    await expect(row).toContainText('Al día')
-    await expect(row).toContainText(`Cliente ${clientName}`)
-
-    // The billing company's admin bills it in Facturación automática and sees it in Cartera.
-    const context = await browser.newContext()
-    const billerPage = await context.newPage()
-    await loginUI(billerPage, `biller.${stamp}@e2e.test`, 'clave1234')
-    await billerPage.goto('/facturacion-automatica')
-    const feeRow = billerPage.locator('tr', { hasText: clientName })
-    await expect(feeRow).toContainText('$119.000')
-    await billerPage.getByRole('button', { name: `Editar y facturar a ${clientName}` }).click()
-    await billerPage.getByRole('dialog').getByRole('button', { name: 'Facturar solo a esta persona' }).click()
-    await expect(billerPage.getByText('Se generó 1 documento')).toBeVisible()
-    await expect(feeRow).toContainText('CC-1 · Por pagar')
-    await billerPage.goto('/cartera')
-    const panel = billerPage.locator('.v-expansion-panel', { hasText: clientName })
-    await expect(panel).toContainText(`${nit}`)
-    await expect(panel).toContainText('$119.000')
-
-    // Empresas reads what it owes from that Cartera.
-    await page.reload()
-    await page.locator('.v-data-table-footer__items-per-page .v-select').click()
-    await page.getByRole('option', { name: 'Todos' }).click()
-    await expect(row).toContainText('Por pagar')
-    await expect(row).toContainText('Debe $119.000')
-
-    // The payment registered in Plataforma is the abono in that Cartera, counted once.
-    await row.getByRole('button', { name: `Suscripción de ${clientName}` }).click()
-    await page.getByLabel('Monto (COP)').fill('119.000')
-    await expect(page.getByLabel(/Registrar el abono allí/)).toBeChecked()
-    await page.getByRole('button', { name: 'Registrar pago y extender periodo' }).click()
-    await expect(page.getByText('Pago registrado y suscripción extendida. Recibo de caja RC-1.')).toBeVisible()
-    await expect(row).toContainText('Al día')
-
-    await billerPage.reload()
-    await expect(billerPage.getByText('Nadie tiene saldo pendiente.')).toBeVisible()
-    await billerPage.getByLabel('Incluir documentos pagados').check()
-    await expect(panel.locator('.v-expansion-panel-title')).toContainText(clientName)
-    await context.close()
-  } finally {
-    await request.put(`${API}/platform/companies/${billerId}`, { headers: auth, data: { is_platform_biller: false } })
+    await dialog.getByRole('button', { name: 'Guardar' }).click()
+    await expect(dialog.getByText('Este campo es obligatorio').first()).toBeVisible()
+    await field(page, 'Nombre o razón social *').locator('input').fill(ISSUER.legal_name)
+    await field(page, 'NIT *').locator('input').fill(ISSUER.nit)
+    await field(page, 'Teléfonos *').locator('input').fill(ISSUER.phone)
+    await field(page, 'Dirección *').locator('input').fill(ISSUER.address)
+    await dialog.getByLabel('Cuentas para pagar y observaciones').fill(ISSUER.document_notes)
+    await dialog.getByLabel('Próxima cuenta de cobro').fill('40')
+    await page.screenshot({ path: '../screenshots/cobros-datos-servify-1440.png' })
+    await dialog.getByRole('button', { name: 'Guardar' }).click()
+    await expect(page.getByText(/^Datos de Servify guardados\./)).toBeVisible()
+    await expect(page.getByText('Primero completa los datos de Servify')).toHaveCount(0)
   }
+
+  // It has no NIT yet: its row asks for it, with the company's name already in.
+  await page.getByRole('textbox', { name: 'Buscar por empresa o documento' }).fill(String(stamp))
+  const row = page.locator('tr', { hasText: clientName })
+  await expect(row).toContainText('Falta el NIT')
+  await row.getByRole('button', { name: `Poner NIT de ${clientName}` }).click()
+  const billing = page.getByRole('dialog')
+  await expect(billing.getByLabel('Nombre o razón social')).toHaveValue(clientName)
+  await billing.getByLabel('Número de documento').fill(nit)
+  await expect(billing).toContainText(`DV ${digit}`)
+  await billing.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText(`Datos de cobro de ${clientName} guardados.`)).toBeVisible()
+
+  // Its cuenta de cobro: this month's fee, printed with Servify's data.
+  await expect(row).toContainText('Por generar')
+  await row.getByRole('button', { name: `Generar la cuenta de cobro de ${clientName}` }).click()
+  await expect(page.getByText('Se generó 1 cuenta de cobro.')).toBeVisible()
+  await expect(row).toContainText('Por pagar')
+  await expect(row).toContainText('$119.000')
+  const number = (await row.innerText()).match(/CC-\d+/)![0]
+  const popup = page.waitForEvent('popup')
+  await row.getByRole('button', { name: `Imprimir ${number} de ${clientName}` }).click()
+  const printed = await popup
+  await expect(printed.locator('body')).toContainText(ISSUER.legal_name)
+  await expect(printed.locator('body')).toContainText(ISSUER.document_notes)
+  await expect(printed.locator('body')).toContainText('SUSCRIPCIÓN MENSUAL A SERVIFY POS')
+  await expect(printed.locator('body')).toContainText(clientName)
+  await printed.screenshot({ path: '../screenshots/cobros-cuenta-de-cobro.png', fullPage: true })
+  await printed.close()
+  await page.screenshot({ path: '../screenshots/cobros-por-pagar-1440.png' })
+
+  // The payment starts from what it owes and leaves its receipt.
+  await row.getByRole('button', { name: `Registrar pago de ${clientName}` }).click()
+  const payment = page.getByRole('dialog')
+  await expect(payment.getByLabel('Monto (COP)')).toHaveValue('119.000')
+  await payment.getByLabel('Meses que cubre').fill('2')
+  await expect(payment.getByLabel('Monto (COP)')).toHaveValue('238.000')
+  await payment.getByLabel('Meses que cubre').fill('1')
+  await expect(payment.getByLabel('Monto (COP)')).toHaveValue('119.000')
+  // The dialog's own animation, only for the picture.
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: '../screenshots/cobros-pago-1440.png' })
+  await payment.getByRole('button', { name: 'Registrar pago y extender periodo' }).click()
+  await expect(page.getByText(/Pago registrado y suscripción extendida\. Recibo de caja RC-\d+\./)).toBeVisible()
+  await expect(row).toContainText('Pagada')
+
+  // Empresas reads the same balance, and Servify is never one of its companies.
+  await sidebarItem(page, 'Empresas').click()
+  await page.getByRole('textbox', { name: 'Buscar por nombre, código, NIT o ciudad' }).fill(String(stamp))
+  await expect(page.locator('tr', { hasText: clientName })).toContainText('Al día')
+  await page.getByRole('radio', { name: /^Todas/ }).click()
+  await page.getByRole('textbox', { name: 'Buscar por nombre, código, NIT o ciudad' }).fill(ISSUER.legal_name)
+  await expect(page.getByText(/^Ninguna empresa de «Todas» coincide/)).toBeVisible()
+
+  // On a phone the rows stack and nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/plataforma/cobros')
+  await page.getByRole('textbox', { name: 'Buscar por empresa o documento' }).fill(String(stamp))
+  await expect(page.locator('tr', { hasText: clientName })).toContainText('Pagada')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: '../screenshots/cobros-390.png', fullPage: true })
 })
 
 /**
- * The platform user works its billing in Plataforma itself (12.1): the
- * tenant's Facturación automática and Cartera, as the billing company,
- * without signing in as it. With no billing company yet the module asks for
- * one first.
+ * The detail of those charges stays in the tenant's own pages (12.1):
+ * Facturación automática and Cartera, as Servify and without signing in as
+ * anyone.
  */
 test('la plataforma factura y recibe abonos desde sus propios módulos de Facturación automática y Cartera', async ({ page, request }) => {
   const token = await apiLogin(request, PLATFORM.email, PLATFORM.password)
   const auth = { Authorization: `Bearer ${token}` }
   const stamp = Date.now()
-  const billerName = `Servify Factura E2E ${stamp}`
   const clientName = `Ferretería E2E ${stamp}`
   const { nit } = uniqueNit('7')
+  const clientId = await payingCompany(request, auth, clientName, 119000, '2030-01-15')
 
-  const biller = await request.post(`${API}/platform/companies`, {
-    headers: auth,
-    data: { name: billerName, business_type: 'recurring', admin: { name: 'Valentina', email: `factura.${stamp}@e2e.test`, password: 'clave1234' } },
-  })
-  expect(biller.status()).toBe(201)
-  const billerId = (await biller.json()).data.id
-  const client = await request.post(`${API}/platform/companies`, {
-    headers: auth,
-    data: { name: clientName, admin: { name: 'Dueña', email: `ferreteria.${stamp}@e2e.test`, password: 'clave1234' } },
-  })
-  const clientId = (await client.json()).data.id
-  expect((await request.put(`${API}/platform/companies/${clientId}/subscription`, { headers: auth, data: { monthly_price: 119000 } })).status()).toBe(200)
-  // Whatever an earlier test left marked: this one starts without a billing company.
-  const companies = (await (await request.get(`${API}/platform/companies`, { headers: auth })).json()).data
-  for (const company of companies.filter((c: any) => c.is_platform_biller)) {
-    await request.put(`${API}/platform/companies/${company.id}`, { headers: auth, data: { is_platform_biller: false } })
-  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginUI(page, PLATFORM.email, PLATFORM.password)
 
-  try {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await loginUI(page, PLATFORM.email, PLATFORM.password)
+  // The sidebar has both modules, in the tenant's order, right after Cobros.
+  const items = await page.locator('.v-navigation-drawer .v-list-item-title').allInnerTexts()
+  expect(items.slice(0, 4)).toEqual(['Empresas', 'Cobros', 'Facturación automática', 'Cartera'])
 
-    // The sidebar has both modules, in the tenant's order, right after Empresas.
-    const items = await page.locator('.v-navigation-drawer .v-list-item-title').allInnerTexts()
-    expect(items.slice(0, 3)).toEqual(['Empresas', 'Facturación automática', 'Cartera'])
-
-    // No billing company yet: one step picks it.
+  // Without Servify's data (when this runs alone) the module says where they go.
+  if (!(await (await request.get(`${API}/platform/issuer`, { headers: auth })).json()).data.configured) {
     await sidebarItem(page, 'Facturación automática').click()
-    await expect(page).toHaveURL(/\/plataforma\/facturacion-automatica$/)
-    await expect(page.getByText('Elige con qué empresa facturas la plataforma')).toBeVisible()
-    await field(page, 'Empresa que factura').click()
-    await pickOption(page, billerName)
-    await page.getByRole('button', { name: 'Facturar con esta empresa' }).click()
-    await expect(page.getByText('Cuotas fijas del mes: factura a todos, a algunos o a uno')).toBeVisible()
-
-    // The company is linked as its customer (Empresas › Vincular), by API to keep it short.
-    const linked = await request.put(`${API}/platform/companies/${clientId}/subscription/billing-customer`, {
-      headers: auth,
-      data: { name: clientName, document_type: 'NIT', document_number: nit },
-    })
-    expect(linked.status(), await linked.text()).toBe(200)
-    await page.reload()
-
-    // Facturar: its cuenta de cobro, from the tenant's own page.
-    const feeRow = page.locator('tr', { hasText: clientName })
-    await expect(feeRow).toContainText('$119.000')
-    await page.getByRole('button', { name: `Editar y facturar a ${clientName}` }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Facturar solo a esta persona' }).click()
-    await expect(page.getByText('Se generó 1 documento')).toBeVisible()
-    await expect(feeRow).toContainText('CC-1 · Por pagar')
-
-    // Cartera: the tab and the sidebar open Plataforma's Cartera, with no cash shift.
-    await page.getByRole('tab', { name: 'Cartera' }).click()
-    await expect(page).toHaveURL(/\/plataforma\/cartera$/)
-    await expect(page.locator('.v-app-bar-title')).toHaveText('Cartera')
-    await expect(page.getByTestId('cash-open-chip')).toHaveCount(0)
-    const panel = page.locator('.v-expansion-panel', { hasText: clientName })
-    await expect(panel).toContainText('Saldo $119.000')
-    await panel.getByRole('button', { name: 'Registrar abono', exact: true }).click()
-    const dialog = page.getByRole('dialog').filter({ hasText: `Abono de ${clientName}` })
-    await field(page, 'Valor del abono').locator('input').fill('50000')
-    await dialog.getByRole('button', { name: 'Registrar abono' }).click()
-    await expect(dialog).toContainText('Abono registrado en el recibo de caja RC-1 por $50.000')
-    await dialog.getByRole('button', { name: 'Cerrar' }).click()
-    await expect(panel).toContainText('Saldo $69.000')
-
-    // Empresas reads the new balance from the same Cartera.
-    await sidebarItem(page, 'Empresas').click()
-    await page.locator('.v-data-table-footer__items-per-page .v-select').click()
-    await page.getByRole('option', { name: 'Todos' }).click()
-    const row = page.locator('tr', { hasText: clientName })
-    await expect(row).toContainText('Por pagar')
-    await expect(row).toContainText('Debe $69.000')
-    // The billing company is the platform's own: under "La mía", not among the customers.
-    await page.getByRole('radio', { name: /^La mía/ }).click()
-    await expect(page.locator('tr', { hasText: billerName })).toContainText('Factura la plataforma')
-  } finally {
-    await request.put(`${API}/platform/companies/${billerId}`, { headers: auth, data: { is_platform_biller: false } })
+    await expect(page.getByText('Primero completa los datos de Servify')).toBeVisible()
+    await page.getByRole('link', { name: 'Ir a Cobros' }).click()
+    await expect(page).toHaveURL(/\/plataforma\/cobros$/)
+    expect((await request.put(`${API}/platform/issuer`, { headers: auth, data: ISSUER })).status()).toBe(200)
   }
-})
+  const data = await request.put(`${API}/platform/companies/${clientId}/subscription/billing-customer`, {
+    headers: auth,
+    data: { name: clientName, document_type: 'NIT', document_number: nit },
+  })
+  expect(data.status(), await data.text()).toBe(200)
 
+  // Facturar: its cuenta de cobro, from the tenant's own page.
+  await sidebarItem(page, 'Facturación automática').click()
+  await expect(page).toHaveURL(/\/plataforma\/facturacion-automatica$/)
+  const feeRow = page.locator('tr', { hasText: clientName })
+  await expect(feeRow).toContainText('$119.000')
+  await page.getByRole('button', { name: `Editar y facturar a ${clientName}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Facturar solo a esta persona' }).click()
+  await expect(page.getByText('Se generó 1 documento')).toBeVisible()
+  await expect(feeRow).toContainText(/CC-\d+ · Por pagar/)
+
+  // Cartera: the tab opens Plataforma's Cartera, with no cash shift.
+  await page.getByRole('tab', { name: 'Cartera' }).click()
+  await expect(page).toHaveURL(/\/plataforma\/cartera$/)
+  await expect(page.locator('.v-app-bar-title')).toHaveText('Cartera')
+  await expect(page.getByTestId('cash-open-chip')).toHaveCount(0)
+  const panel = page.locator('.v-expansion-panel', { hasText: clientName })
+  await expect(panel).toContainText('Saldo $119.000')
+  await panel.getByRole('button', { name: 'Registrar abono', exact: true }).click()
+  const dialog = page.getByRole('dialog').filter({ hasText: `Abono de ${clientName}` })
+  await field(page, 'Valor del abono').locator('input').fill('50000')
+  await dialog.getByRole('button', { name: 'Registrar abono' }).click()
+  await expect(dialog).toContainText(/Abono registrado en el recibo de caja RC-\d+ por \$50\.000/)
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(panel).toContainText('Saldo $69.000')
+
+  // Empresas reads the new balance from the same Cartera.
+  await sidebarItem(page, 'Empresas').click()
+  await page.getByRole('textbox', { name: 'Buscar por nombre, código, NIT o ciudad' }).fill(String(stamp))
+  await expect(page.locator('tr', { hasText: clientName })).toContainText('Debe $69.000')
+})

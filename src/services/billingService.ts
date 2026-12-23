@@ -286,6 +286,20 @@ export interface PaymentHistoryPage {
 /** Datos del negocio editables (encabezado de facturas y recibos) */
 export type BusinessForm = Omit<DocumentBusiness, 'complete' | 'verification_digit'>
 
+export const emptyBusiness = (): BusinessForm => ({
+  legal_name: '',
+  trade_name: '',
+  nit: '',
+  tax_regime: null,
+  address: '',
+  city: '',
+  department: '',
+  phone: '',
+  email: '',
+  document_notes: '',
+  logo_url: null,
+})
+
 /** A monthly document as it prints. */
 export interface InvoiceDocument {
   business: DocumentBusiness
