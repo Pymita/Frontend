@@ -143,6 +143,52 @@ export interface KardexDocumentUpdate {
   withholdings?: WithholdingLine[]
 }
 
+/** The supplier's electronic invoice behind a purchase (FC), as the kardex keeps it. */
+export interface ElectronicInvoiceSummary {
+  id: number
+  number: string
+  cufe: string
+  issuer_nit: string
+  issuer_name: string
+  issued_at: string
+  subtotal: number
+  tax_total: number
+  total: number
+}
+
+/** One line of the supplier's invoice and what it most likely is in this company. */
+export interface PurchaseInvoiceLine {
+  position: number
+  code: string | null
+  standard_code: string | null
+  description: string
+  quantity: number
+  unit_code: string | null
+  /** Before tax, discounts applied: what the inventory is valued at */
+  unit_cost: number
+  subtotal: number
+  taxes: { scheme_id: string; name: string; kind: TaxKind | null; rate: number; amount: number }[]
+  /** Found by the supplier's code, then by name; null: the person picks it */
+  product: { id: number; name: string; unit: string | null } | null
+  tax_ids: number[]
+}
+
+/** The XML read and kept as a draft until the purchase is registered. */
+export interface PurchaseInvoicePreview {
+  draft_id: number
+  number: string
+  cufe: string
+  issued_at: string
+  issuer: { nit: string; dv: string | null; name: string }
+  receiver: { nit: string | null; name: string | null }
+  supplier: { id: number; name: string } | null
+  lines: PurchaseInvoiceLine[]
+  totals: { subtotal: number; tax_total: number; total: number }
+  /** What the DIAN's answer inside the file says; null when it does not come */
+  dian_validated: boolean | null
+  warnings: string[]
+}
+
 export interface KardexFilters {
   product_id?: number
   document_type_id?: number
@@ -166,6 +212,8 @@ export interface KardexReport {
   movements: KardexMovement[]
   /** A document's withholdings, when it is read by `batch` */
   withholdings?: WithholdingLine[]
+  /** The supplier's electronic invoice of a purchase, when it is read by `batch` */
+  electronic_invoice?: ElectronicInvoiceSummary | null
   totals: {
     in_quantity: number
     in_cost: number
@@ -309,9 +357,32 @@ class KardexService {
     notes?: string
     /** Retenciones de una compra (sugeridas por el proveedor y editables) */
     withholdings?: WithholdingLine[]
+    /** La factura electrónica del proveedor cargada para esta compra (FC) */
+    electronic_invoice_id?: number
   }): Promise<{ movements: KardexMovement[]; message: string }> {
     const response = await api.post<ApiEnvelope<KardexMovement[]>>('/kardex/movements', payload)
     return { movements: response.data.data, message: response.data.message ?? '' }
+  }
+
+  /** Lee el XML (o el ZIP) de la factura electrónica del proveedor para llenar una compra. */
+  async previewPurchaseInvoice(file: File): Promise<PurchaseInvoicePreview> {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await api.post<ApiEnvelope<PurchaseInvoicePreview>>('/kardex/purchase-invoices/preview', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return response.data.data
+  }
+
+  /** Descarga el XML de la factura del proveedor tal como llegó. */
+  async downloadPurchaseInvoiceXml(invoice: ElectronicInvoiceSummary): Promise<void> {
+    const response = await api.get(`/kardex/purchase-invoices/${invoice.id}/xml`, { responseType: 'blob' })
+    const url = URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${invoice.number.replace(/[^A-Za-z0-9_-]/g, '') || 'factura'}.xml`
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   /**

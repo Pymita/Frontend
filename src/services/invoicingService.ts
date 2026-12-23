@@ -38,6 +38,42 @@ export interface ResolutionStatus {
   message?: string | null
 }
 
+export type ElectronicInvoicingMode = 'Test' | 'Habilitation' | 'Production'
+
+/**
+ * La organización de Aliaddo de la empresa (facturación electrónica). El token
+ * solo se escribe: el API nunca lo devuelve, solo dice si hay uno guardado.
+ */
+export interface ElectronicInvoicingSettings {
+  provider: 'aliaddo'
+  mode: ElectronicInvoicingMode
+  test_set_id: string | null
+  has_token: boolean
+  enabled: boolean
+  /** Última prueba de conexión correcta con el token, ambiente y set guardados */
+  checked_at: string | null
+  portal_url: string
+}
+
+export interface ElectronicInvoicingPayload {
+  mode: ElectronicInvoicingMode
+  test_set_id?: string | null
+  /** Vacío conserva el guardado */
+  token?: string
+  clear_token?: boolean
+  enabled: boolean
+}
+
+export interface DianResolution {
+  key: string
+  prefix: string
+  number: string
+  range_from: number
+  range_to: number
+  valid_from: string | null
+  valid_until: string | null
+}
+
 interface ApiEnvelope<T> {
   data: T
   message?: string
@@ -52,6 +88,22 @@ class InvoicingService {
   async saveResolution(payload: ResolutionPayload): Promise<InvoicingResolution> {
     const response = await api.put<ApiEnvelope<InvoicingResolution>>('/invoicing/resolution', payload)
     return response.data.data
+  }
+
+  async electronic(): Promise<ElectronicInvoicingSettings> {
+    const response = await api.get<ApiEnvelope<ElectronicInvoicingSettings>>('/invoicing/electronic')
+    return response.data.data
+  }
+
+  async saveElectronic(payload: ElectronicInvoicingPayload): Promise<{ settings: ElectronicInvoicingSettings; message: string }> {
+    const response = await api.put<ApiEnvelope<ElectronicInvoicingSettings>>('/invoicing/electronic', payload)
+    return { settings: response.data.data, message: response.data.message ?? '' }
+  }
+
+  /** Prueba el token guardado: Aliaddo responde con las resoluciones de la organización. */
+  async checkElectronic(): Promise<{ settings: ElectronicInvoicingSettings & { resolutions: DianResolution[] }; message: string }> {
+    const response = await api.post<ApiEnvelope<ElectronicInvoicingSettings & { resolutions: DianResolution[] }>>('/invoicing/electronic/check')
+    return { settings: response.data.data, message: response.data.message ?? '' }
   }
 
   async status(): Promise<ResolutionStatus> {

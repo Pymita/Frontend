@@ -98,6 +98,14 @@
               </v-col>
             </v-row>
 
+            <PurchaseInvoiceXml
+              v-if="isPurchase && (electronicInvoice || !editedMovement)"
+              :invoice="electronicInvoice"
+              :can-upload="!editedMovement"
+              @loaded="fillFromInvoice"
+              @clear="electronicInvoice = null"
+            />
+
             <!-- One line per product of the invoice; they all share the date,
                  counterparty, reference and notes above and below. -->
             <div class="text-subtitle-1 mt-2">Productos</div>
@@ -126,7 +134,7 @@
                     item-title="name"
                     item-value="id"
                     :error="line.error?.field === 'product'"
-                    :messages="repeatedLines.has(line.key) ? 'Ya está en otra línea: se registra aparte' : undefined"
+                    :messages="repeatedLines.has(line.key) ? 'Ya está en otra línea: se registra aparte' : line.invoiceLine ? `En la factura: ${line.invoiceLine.description}` : undefined"
                     hide-details="auto"
                     @update:model-value="onLineProduct(line)"
                   >
@@ -531,9 +539,12 @@ import { errorMessage } from '@/utils/errors'
 import { computed, onMounted, ref, watch } from 'vue'
 import kardexService, {
   type DocumentType,
+  type ElectronicInvoiceSummary,
   type KardexFilters,
   type KardexMovement,
   type KardexReport,
+  type PurchaseInvoiceLine,
+  type PurchaseInvoicePreview,
   type Tax,
   type WithholdingConcept,
   type WithholdingLine,
@@ -545,6 +556,7 @@ import { useAuthStore } from '../stores/auth'
 import LockableButton from '../components/LockableButton.vue'
 import DateField from '../components/DateField.vue'
 import MoneyField from '../components/MoneyField.vue'
+import PurchaseInvoiceXml from '../components/PurchaseInvoiceXml.vue'
 
 // Documentos que el sistema genera solo: no se pueden registrar a mano.
 // ECS and DCS come from Consignación, which owns the supplier's merchandise.
@@ -573,6 +585,8 @@ const movementForm = ref({
 })
 /** The row whose pencil opened the dialog; null while registering a new movement */
 const editedMovement = ref<KardexMovement | null>(null)
+/** The supplier's electronic invoice: just read (a draft) or the one a registered purchase keeps */
+const electronicInvoice = ref<PurchaseInvoicePreview | ElectronicInvoiceSummary | null>(null)
 const loadingDocument = ref<number | null>(null)
 
 interface MovementLine {
@@ -585,6 +599,8 @@ interface MovementLine {
   unit_cost: number | null
   /** Every tax of the line (IVA, impoconsumo, IBUA…) */
   tax_ids: number[]
+  /** The supplier's invoice line it came from: its cost and taxes win over the product's */
+  invoiceLine?: PurchaseInvoiceLine
   error: { field: 'product' | 'quantity' | 'unit_cost' | 'tax'; text: string } | null
 }
 let lineKeys = 0
@@ -709,9 +725,28 @@ const onLineProduct = (line: MovementLine) => {
     if (selectedDocCode.value === 'FC') line.tax_ids = []
     return
   }
+  // A line of the supplier's invoice keeps what the invoice says it cost and paid.
+  if (line.invoiceLine) return
   const cost = productOf(line.product_id)?.unit_cost
   if (cost != null) line.unit_cost = Number(cost)
   if (selectedDocCode.value === 'FC') line.tax_ids = productTaxes(line.product_id)
+}
+
+// The XML fills the purchase; the person still checks every line before registering it.
+const fillFromInvoice = (preview: PurchaseInvoicePreview) => {
+  electronicInvoice.value = preview
+  movementForm.value.counterparty = preview.supplier?.name ?? preview.issuer.name
+  movementForm.value.reference = preview.number
+  if (preview.issued_at <= today) movementForm.value.moved_at = preview.issued_at
+  movementLines.value = preview.lines.map(line => ({
+    key: ++lineKeys,
+    product_id: line.product?.id ?? null,
+    quantity: line.quantity,
+    unit_cost: line.unit_cost,
+    tax_ids: line.tax_ids,
+    invoiceLine: line,
+    error: line.product ? null : { field: 'product', text: `Elige el producto de «${line.description}»: no coincide con ninguno de tus productos.` },
+  }))
 }
 
 // Products picked before choosing FC still get their tax; a saved line without tax stays without.
@@ -867,6 +902,7 @@ const openMovementDialog = () => {
   }
   // Con un producto ya filtrado, el movimiento seguramente es para él.
   movementLines.value = [newLine(filters.value.product_id ?? null)]
+  electronicInvoice.value = null
   withholdings.value = []
   withholdingsTouched.value = false
   movementError.value = ''
@@ -941,6 +977,9 @@ const saveMovement = async () => {
           reference: form.reference.trim() || undefined,
           notes: form.notes.trim() || undefined,
           ...(typedWithholdings.length ? { withholdings: typedWithholdings } : {}),
+          ...(isPurchase.value && electronicInvoice.value && 'draft_id' in electronicInvoice.value
+            ? { electronic_invoice_id: electronicInvoice.value.draft_id }
+            : {}),
         })
     notify(result.message || (edited ? 'Movimiento actualizado en el kardex' : 'Movimiento registrado en el kardex'), 'success')
     movementDialog.value = false
@@ -1008,6 +1047,7 @@ const editDocument = async (m: KardexMovement) => {
       error: null,
     }))
     withholdings.value = (document?.withholdings ?? []).map(row => ({ ...row }))
+    electronicInvoice.value = document?.electronic_invoice ?? null
     // What the document already kept is what was typed: it is not re-suggested.
     withholdingsTouched.value = true
     movementError.value = ''
