@@ -27,9 +27,12 @@
                 <dt>Color</dt><dd>{{ vehicle.color || '—' }}</dd>
                 <dt>Combustible</dt><dd>{{ vehicle.fuel || '—' }}</dd>
                 <dt>Último kilometraje</dt><dd>{{ kilometres(vehicle.odometer) }}</dd>
+                <dt>Vence el SOAT</dt><dd>{{ formatDay(vehicle.soat_expires_at) }}</dd>
+                <dt>Próximo cambio de aceite</dt><dd>{{ kilometres(vehicle.next_oil_change_km) }}</dd>
                 <template v-if="vehicle.vin"><dt>VIN</dt><dd>{{ vehicle.vin }}</dd></template>
                 <template v-if="vehicle.engine"><dt>Motor</dt><dd>{{ vehicle.engine }}</dd></template>
               </dl>
+              <VehicleAlerts :alerts="vehicle.alerts" class="mt-3" />
               <p v-if="vehicle.notes" class="text-body-2 mt-2 mb-0">{{ vehicle.notes }}</p>
             </v-card-text>
           </v-card>
@@ -109,6 +112,18 @@
             <v-col cols="12" sm="4"><v-select v-model="edit.fuel" :items="FUELS" label="Combustible" clearable /></v-col>
             <v-col cols="12" sm="4"><v-text-field v-model="edit.vin" label="VIN / chasis" /></v-col>
             <v-col cols="12" sm="6"><v-text-field v-model="edit.engine" label="Número de motor" /></v-col>
+            <v-col cols="12" sm="6">
+              <DateField v-model="edit.soat_expires_at" label="Vencimiento del SOAT" :error-messages="editErrors.soat_expires_at" />
+            </v-col>
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model.number="edit.next_oil_change_km"
+                label="Próximo cambio de aceite"
+                type="number"
+                suffix="km"
+                :error-messages="editErrors.next_oil_change_km"
+              />
+            </v-col>
             <v-col cols="12"><v-textarea v-model="edit.notes" label="Notas del vehículo" rows="2" auto-grow /></v-col>
           </v-row>
           <v-alert v-if="editError" type="error" variant="tonal" density="compact">{{ editError }}</v-alert>
@@ -133,8 +148,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CustomerPicker from '@/components/CustomerPicker.vue'
+import DateField from '@/components/DateField.vue'
 import LockableButton from '@/components/LockableButton.vue'
 import ReceptionDialog from '@/components/ReceptionDialog.vue'
+import VehicleAlerts from '@/components/VehicleAlerts.vue'
 import {
   FUELS,
   INSPECTION_COLORS,
@@ -192,6 +209,8 @@ const edit = ref({
   vin: null as string | null,
   engine: null as string | null,
   fuel: null as string | null,
+  soat_expires_at: null as string | null,
+  next_oil_change_km: null as number | null,
   notes: null as string | null,
 })
 const ownerOption = computed(() => (vehicle.value?.customer ? [vehicle.value.customer] : []))
@@ -200,8 +219,8 @@ const editError = ref('')
 const savingEdit = ref(false)
 const openEdit = () => {
   if (!vehicle.value) return
-  const { plate, customer, brand, model, year, color, vin, engine, fuel, notes } = vehicle.value
-  edit.value = { plate, customer_id: customer?.id ?? null, brand, model, year, color, vin, engine, fuel, notes }
+  const { plate, customer, brand, model, year, color, vin, engine, fuel, soat_expires_at, next_oil_change_km, notes } = vehicle.value
+  edit.value = { plate, customer_id: customer?.id ?? null, brand, model, year, color, vin, engine, fuel, soat_expires_at, next_oil_change_km, notes }
   editErrors.value = {}
   editError.value = ''
   editOpen.value = true
@@ -212,7 +231,12 @@ const saveEdit = async () => {
   editErrors.value = {}
   editError.value = ''
   try {
-    const { message } = await workshopService.saveVehicle(vehicle.value.id, { ...edit.value, plate: normalizePlate(edit.value.plate) })
+    const { message } = await workshopService.saveVehicle(vehicle.value.id, {
+      ...edit.value,
+      plate: normalizePlate(edit.value.plate),
+      // A cleared number field holds "".
+      next_oil_change_km: edit.value.next_oil_change_km || null,
+    })
     notify(message)
     editOpen.value = false
     await load()

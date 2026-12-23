@@ -48,6 +48,13 @@ export interface VehicleOwner {
   phone?: string | null
 }
 
+/** What to suggest to the owner; `overdue`: already past. */
+export interface VehicleAlert {
+  type: 'soat' | 'oil'
+  overdue: boolean
+  message: string
+}
+
 export interface Vehicle {
   id: number
   plate: string
@@ -59,13 +66,18 @@ export interface Vehicle {
   engine: string | null
   fuel: string | null
   odometer: number | null
+  /** yyyy-mm-dd */
+  soat_expires_at: string | null
+  /** The reading its next oil change is due at. */
+  next_oil_change_km: number | null
+  alerts: VehicleAlert[]
   notes: string | null
   /** "Mazda 3 2019" */
   description: string
   customer: VehicleOwner | null
 }
 
-export type VehicleFields = Pick<Vehicle, 'brand' | 'model' | 'year' | 'color' | 'vin' | 'engine' | 'fuel' | 'notes'>
+export type VehicleFields = Pick<Vehicle, 'brand' | 'model' | 'year' | 'color' | 'vin' | 'engine' | 'fuel' | 'soat_expires_at' | 'next_oil_change_km' | 'notes'>
 
 export interface ReceivedItem {
   label: string
@@ -192,11 +204,12 @@ export const workshopService = {
   async update(id: number, changes: WorkOrderChanges): Promise<{ data: WorkOrder; message: string }> {
     return (await api.put(`/work-orders/${id}`, changes)).data
   },
-  async setStatus(id: number, status: WorkOrderStatus): Promise<{ data: WorkOrder; message: string }> {
-    return (await api.post(`/work-orders/${id}/status`, { status })).data
+  /** Delivering takes the reading of the next oil change, when it was done. */
+  async setStatus(id: number, status: WorkOrderStatus, nextOilChangeKm: number | null = null): Promise<{ data: WorkOrder; message: string }> {
+    return (await api.post(`/work-orders/${id}/status`, { status, ...(nextOilChangeKm ? { next_oil_change_km: nextOilChangeKm } : {}) })).data
   },
 
-  async vehicles(query: PageQuery & { q?: string; customer_id?: number }): Promise<PaginatedResponse<Vehicle>> {
+  async vehicles(query: PageQuery & { q?: string; customer_id?: number; alerts?: boolean }): Promise<PaginatedResponse<Vehicle>> {
     return (await api.get('/vehicles', { params: clean(query) })).data
   },
   /** The vehicle with that plate ("abc-123" finds ABC123), or null. */

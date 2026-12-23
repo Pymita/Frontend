@@ -1857,8 +1857,8 @@ const featureLabels: Record<Feature, string> = {
 
 const featureLabel = (feature: Feature): string => featureLabels[feature] || feature
 
-// Espejo de Company::ORDER_MODE_PRESETS: a store sells from the app by customer, the rest on tables.
-const presetOrderMode = (type: BusinessType): OrderMode => (type === 'store' ? 'customers' : 'tables')
+// Espejo de Company::ORDER_MODE_PRESETS: a store and a workshop sell by customer, the rest on tables.
+const presetOrderMode = (type: BusinessType): OrderMode => (type === 'store' || type === 'workshop' ? 'customers' : 'tables')
 const orderModeOptions = options(orderModeLabels)
 
 /**

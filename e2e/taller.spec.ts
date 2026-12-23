@@ -1,6 +1,13 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
 import { API, createCompany, loginUI, sidebarItem } from './helpers'
 
+/** dd/mm/yyyy, that many days from today. */
+const dayIn = (days: number): string => {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return [date.getDate(), date.getMonth() + 1].map(part => String(part).padStart(2, '0')).join('/') + `/${date.getFullYear()}`
+}
+
 /** A product sold from the menu (a spare part or labour), without stock. */
 async function sellable(request: APIRequestContext, auth: Record<string, string>, categoryId: number, name: string, price: number) {
   const product = await request.post(`${API}/products`, {
@@ -45,6 +52,7 @@ test('el taller recibe un carro por placa, lo revisa, cobra, entrega y guarda su
   await reception.getByLabel('Línea o modelo').fill('3')
   await reception.getByLabel('Año').fill('2019')
   await reception.getByLabel('Color').fill('Rojo')
+  await reception.getByLabel('Vencimiento del SOAT (opcional)').fill(dayIn(10))
   await reception.getByRole('button', { name: 'Nuevo cliente' }).click()
   await reception.getByLabel('Número de documento').fill(String(80_000_000 + stamp))
   await reception.getByLabel('Nombre', { exact: true }).fill(owner)
@@ -63,6 +71,7 @@ test('el taller recibe un carro por placa, lo revisa, cobra, entrega y guarda su
   await expect(page.getByTestId('work-order-status')).toHaveText('Recibido')
   await expect(page.getByText('Mazda 3 2019 · Rojo')).toBeVisible()
   await expect(page.getByText('42.500 km')).toBeVisible()
+  await expect(page.getByText(`El SOAT vence el ${dayIn(10)}`)).toBeVisible()
 
   // The inspection: the business's points, each Bien / Revisar / Cambiar with its note.
   const oil = page.locator('tr', { hasText: 'Aceite de motor' })
@@ -111,7 +120,13 @@ test('el taller recibe un carro por placa, lo revisa, cobra, entrega y guarda su
 
   // Delivered: closed.
   await page.getByRole('button', { name: 'Entregar' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Entregar' }).click()
+  // Its oil was changed: the next one is due above this reading.
+  const delivery = page.getByRole('dialog')
+  await delivery.getByLabel('Próximo cambio de aceite (opcional)').fill('42000')
+  await delivery.getByRole('button', { name: 'Entregar' }).click()
+  await expect(delivery.getByText('El próximo cambio de aceite va por encima del kilometraje de esta visita (42.500 km).')).toBeVisible()
+  await delivery.getByLabel('Próximo cambio de aceite (opcional)').fill('42900')
+  await delivery.getByRole('button', { name: 'Entregar' }).click()
   await expect(page.getByTestId('work-order-status')).toHaveText('Entregado')
   await expect(page.getByRole('button', { name: 'Cambiar estado' })).toHaveCount(0)
 
@@ -124,6 +139,23 @@ test('el taller recibe un carro por placa, lo revisa, cobra, entrega y guarda su
   await expect(visit).toContainText('Pastillas de freno delanteras')
   await expect(visit).toContainText('(pagado)')
   await expect(page.getByRole('definition').filter({ hasText: owner })).toBeVisible()
+
+  // Its alerts, also in Taller › Alertas with the owner to call; the SOAT renewed in its data goes away.
+  await expect(page.getByText('Le faltan 400 km para el cambio de aceite')).toBeVisible()
+  const vehicleUrl = page.url()
+  await page.goto('/taller')
+  await page.getByRole('tab', { name: /^Alertas/ }).click()
+  const alerted = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'ABC123' }) })
+  await expect(alerted).toContainText(`El SOAT vence el ${dayIn(10)}`)
+  await expect(alerted).toContainText('Le faltan 400 km para el cambio de aceite')
+  await expect(alerted).toContainText(owner)
+  await page.goto(vehicleUrl)
+  await page.getByRole('button', { name: 'Editar vehículo' }).click()
+  await page.getByRole('dialog').getByLabel('Vencimiento del SOAT').fill(dayIn(375))
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Guardaste el vehículo ABC123.')).toBeVisible()
+  await expect(page.getByText(/El SOAT vence el/)).toHaveCount(0)
+  await expect(page.getByText('Le faltan 400 km para el cambio de aceite')).toBeVisible()
 
   // Back again with a reading below the last one: confirmed first.
   await page.getByRole('button', { name: 'Recibir este vehículo' }).click()

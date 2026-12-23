@@ -1,6 +1,6 @@
 <template>
   <!-- Taller: the work orders (OT) by status, the vehicles by plate or owner,
-       and (admin) the reception inventory and inspection points. -->
+       the SOAT and oil change alerts, and (admin) the reception inventory and inspection points. -->
   <v-container fluid>
     <div class="d-flex align-center flex-wrap ga-2 mb-4">
       <h1 class="text-h5">Taller</h1>
@@ -13,6 +13,10 @@
     <v-tabs v-model="tab" color="primary" class="mb-4">
       <v-tab value="orders">Órdenes de trabajo</v-tab>
       <v-tab value="vehicles">Vehículos</v-tab>
+      <v-tab value="alerts">
+        Alertas
+        <v-badge v-if="alertTotal > 0" :content="alertTotal" color="warning" inline />
+      </v-tab>
       <v-tab v-if="authStore.isAdmin" value="lists">Listas</v-tab>
     </v-tabs>
 
@@ -124,6 +128,37 @@
         </v-card>
       </v-window-item>
 
+      <!-- Alertas -->
+      <v-window-item value="alerts">
+        <p class="text-body-2 mb-3">
+          Vehículos con el SOAT vencido o por vencer en 30 días, y los que por su último kilometraje ya están para cambio de aceite o les faltan 500 km o menos.
+        </p>
+        <v-card>
+          <v-data-table-server
+            v-model:page="alertPage"
+            v-model:items-per-page="alertPerPage"
+            :headers="alertHeaders"
+            :items="alertVehicles"
+            :items-length="alertTotal"
+            :items-per-page-options="PAGE_SIZE_OPTIONS"
+            :loading="loadingAlerts"
+            item-value="id"
+            no-data-text="Ningún vehículo tiene alertas."
+          >
+            <template #item.plate="{ item }">
+              <router-link :to="`/taller/vehiculos/${item.id}`" class="plate font-weight-bold">{{ item.plate }}</router-link>
+              <div v-if="item.description" class="text-caption text-medium-emphasis">{{ item.description }}</div>
+            </template>
+            <template #item.alerts="{ item }"><VehicleAlerts :alerts="item.alerts" class="py-1" /></template>
+            <template #item.customer="{ item }">
+              {{ item.customer?.name ?? '—' }}
+              <div v-if="item.customer?.phone" class="text-caption text-medium-emphasis">{{ item.customer.phone }}</div>
+            </template>
+            <template #item.odometer="{ item }">{{ kilometres(item.odometer) }}</template>
+          </v-data-table-server>
+        </v-card>
+      </v-window-item>
+
       <!-- Listas (admin) -->
       <v-window-item v-if="authStore.isAdmin" value="lists">
         <v-card class="pa-4">
@@ -158,6 +193,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import LockableButton from '@/components/LockableButton.vue'
 import ReceptionDialog from '@/components/ReceptionDialog.vue'
+import VehicleAlerts from '@/components/VehicleAlerts.vue'
 import { PAGE_SIZE_OPTIONS, useServerPage } from '@/composables/useServerPage'
 import {
   WORK_ORDER_STATUSES,
@@ -177,7 +213,7 @@ import { money } from '@/utils/money'
 
 const authStore = useAuthStore()
 const router = useRouter()
-const tab = ref<'orders' | 'vehicles' | 'lists'>('orders')
+const tab = ref<'orders' | 'vehicles' | 'alerts' | 'lists'>('orders')
 const snackbar = ref({ show: false, text: '', color: 'success' })
 const notify = (text: string, color: 'success' | 'error' = 'success') => {
   snackbar.value = { show: true, text, color }
@@ -250,6 +286,25 @@ const {
 } = useServerPage<Vehicle>(query => workshopService.vehicles(query), {
   onError: error => notify(errorMessage(error, 'No se pudieron cargar los vehículos.'), 'error'),
 })
+
+// --- Alertas (loaded with the page: the tab carries how many) ---
+const alertHeaders = [
+  { title: 'Vehículo', key: 'plate', sortable: false },
+  { title: 'Alertas', key: 'alerts', sortable: false },
+  { title: 'Dueño', key: 'customer', sortable: false },
+  { title: 'Último kilometraje', key: 'odometer', sortable: false },
+]
+const {
+  items: alertVehicles,
+  total: alertTotal,
+  page: alertPage,
+  perPage: alertPerPage,
+  loading: loadingAlerts,
+  load: loadAlerts,
+} = useServerPage<Vehicle>(query => workshopService.vehicles({ ...query, alerts: true }), {
+  onError: error => notify(errorMessage(error, 'No se pudieron cargar las alertas.'), 'error'),
+})
+
 let vehiclesLoaded = false
 watch(tab, current => {
   if (current === 'vehicles' && !vehiclesLoaded) {
@@ -293,7 +348,10 @@ const onReceived = (workOrder: WorkOrder) => {
   router.push({ path: `/taller/ordenes/${workOrder.id}`, query: { recibida: '1' } })
 }
 
-onMounted(() => load())
+onMounted(() => {
+  load()
+  loadAlerts()
+})
 </script>
 
 <style scoped>

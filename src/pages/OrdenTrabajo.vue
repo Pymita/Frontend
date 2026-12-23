@@ -49,6 +49,7 @@
               <div>{{ [order.vehicle_data?.description, order.vehicle_data?.color].filter(Boolean).join(' · ') || 'Sin datos del vehículo' }}</div>
               <div class="mt-2"><span class="text-medium-emphasis">Kilometraje al entrar:</span> {{ kilometres(order.odometer) }}</div>
               <div><span class="text-medium-emphasis">Combustible:</span> {{ order.fuel_level ? FUEL_LABELS[order.fuel_level] : '—' }}</div>
+              <VehicleAlerts v-if="!closed" :alerts="order.vehicle_data?.alerts ?? []" class="mt-2" />
               <v-btn variant="text" color="primary" size="small" class="mt-2 px-0" :to="`/taller/vehiculos/${order.vehicle_id}`" prepend-icon="mdi-history">
                 Ver historial del vehículo
               </v-btn>
@@ -232,6 +233,16 @@
             La cuenta tiene un saldo de <strong>{{ money(order.total - order.paid) }}</strong>. Cóbralo antes de entregar, o entrega y cóbralo después desde Pedidos.
           </p>
           <p v-else>La orden queda cerrada: no se le pueden cambiar la recepción ni la revisión.</p>
+          <v-text-field
+            v-model.number="nextOil"
+            class="mt-4"
+            label="Próximo cambio de aceite (opcional)"
+            type="number"
+            suffix="km"
+            :error-messages="nextOilError"
+            hint="Si le cambiaste el aceite, escribe a qué kilometraje le toca otra vez y te avisamos."
+            persistent-hint
+          />
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -252,6 +263,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import DateField from '@/components/DateField.vue'
 import LockableButton from '@/components/LockableButton.vue'
+import VehicleAlerts from '@/components/VehicleAlerts.vue'
 import Pedidos from '@/pages/Pedidos.vue'
 import { billingService } from '@/services/billingService'
 import {
@@ -362,18 +374,24 @@ const saveInspection = async () => {
 // --- Estado ---
 const changingStatus = ref(false)
 const deliverOpen = ref(false)
+const nextOil = ref<number | null>(null)
+const nextOilError = ref<string[]>([])
 const askDeliver = () => {
+  nextOil.value = null
+  nextOilError.value = []
   deliverOpen.value = true
 }
 const setStatus = async (status: WorkOrderStatus) => {
   if (!order.value) return
   changingStatus.value = true
+  nextOilError.value = []
   try {
-    const { data, message } = await workshopService.setStatus(order.value.id, status)
+    const { data, message } = await workshopService.setStatus(order.value.id, status, status === 'delivered' ? nextOil.value || null : null)
     apply({ ...data, inspection: order.value.inspection }, message)
     deliverOpen.value = false
-  } catch (error) {
-    notify(errorMessage(error, 'No se pudo cambiar el estado.'), 'error')
+  } catch (error: any) {
+    nextOilError.value = error?.response?.data?.errors?.next_oil_change_km ?? []
+    if (!nextOilError.value.length) notify(errorMessage(error, 'No se pudo cambiar el estado.'), 'error')
   } finally {
     changingStatus.value = false
   }

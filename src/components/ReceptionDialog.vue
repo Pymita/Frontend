@@ -28,6 +28,7 @@
                 <div class="text-body-2">
                   {{ known.customer ? `De ${known.customer.name}` : 'Sin dueño registrado' }} · última visita: {{ kilometres(known.odometer) }}
                 </div>
+                <VehicleAlerts :alerts="known.alerts" class="mt-1" />
               </v-alert>
               <v-alert v-else-if="plateChecked" type="info" variant="tonal" density="compact">
                 Vehículo nuevo: escribe sus datos y queda registrado con la orden.
@@ -46,6 +47,18 @@
             <v-col cols="12" sm="4"><v-select v-model="form.vehicle.fuel" :items="FUELS" label="Combustible" clearable /></v-col>
             <v-col cols="6" sm="4"><v-text-field v-model="form.vehicle.vin" label="VIN / chasis (opcional)" /></v-col>
             <v-col cols="6" sm="4"><v-text-field v-model="form.vehicle.engine" label="Número de motor (opcional)" /></v-col>
+          </v-row>
+
+          <v-row v-if="plateChecked" dense>
+            <v-col cols="12" sm="4">
+              <DateField
+                v-model="soat"
+                label="Vencimiento del SOAT (opcional)"
+                :error-messages="errors['vehicle.soat_expires_at']"
+                hint="Avisamos 30 días antes"
+                persistent-hint
+              />
+            </v-col>
           </v-row>
 
           <v-row dense>
@@ -149,6 +162,7 @@ import CustomerPicker from '@/components/CustomerPicker.vue'
 import DateField from '@/components/DateField.vue'
 import LockableButton from '@/components/LockableButton.vue'
 import QuickCustomerForm from '@/components/QuickCustomerForm.vue'
+import VehicleAlerts from '@/components/VehicleAlerts.vue'
 import type { CustomerLookup } from '@/services/billingService'
 import {
   FUELS,
@@ -184,6 +198,7 @@ const empty = (): Reception => ({
 const form = ref<Reception>(empty())
 const formRef = ref<any>(null)
 const promisedDay = ref<string | null>(null)
+const soat = ref<string | null>(null)
 const known = ref<Vehicle | null>(null)
 const plateChecked = ref(false)
 const lookingUp = ref(false)
@@ -205,6 +220,7 @@ const onPlateTyped = (value: string) => {
   clearTimeout(plateTimer)
   known.value = null
   plateChecked.value = false
+  soat.value = null
   if (normalizePlate(value || '').length < 3) return
   plateTimer = setTimeout(() => lookup(value), 350)
 }
@@ -215,6 +231,7 @@ const lookup = async (plate: string) => {
     const vehicle = await workshopService.byPlate(plate)
     if (request !== plateRequest) return
     known.value = vehicle
+    soat.value = vehicle?.soat_expires_at ?? null
     plateChecked.value = true
     // The owner brings it, unless someone else was already picked.
     if (vehicle?.customer && !form.value.customer_id) {
@@ -237,6 +254,7 @@ const onCustomerCreated = (customer: CustomerLookup) => {
 const open = async () => {
   form.value = empty()
   promisedDay.value = null
+  soat.value = null
   known.value = null
   plateChecked.value = false
   knownCustomers.value = []
@@ -268,8 +286,8 @@ const save = async () => {
       ...form.value,
       plate: normalizePlate(form.value.plate),
       promised_at: promisedDay.value ? `${promisedDay.value} 17:00` : null,
-      // A known vehicle keeps its data: only a new one sends it.
-      vehicle: known.value ? {} : form.value.vehicle,
+      // A known vehicle keeps its data (only a new one sends it), except the SOAT, renewed every year.
+      vehicle: { ...(known.value ? {} : form.value.vehicle), soat_expires_at: soat.value },
       ...(confirmOdometer.value ? { confirm_odometer: true } : {}),
     })
     emit('received', data, message)
