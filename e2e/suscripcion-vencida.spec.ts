@@ -96,7 +96,10 @@ test('una empresa vencida ve el motivo y las acciones apagadas, no escondidas', 
   await expect(page.getByRole('button', { name: 'Crear varias' })).toBeDisabled()
 
   // Al pasar el mouse explica por qué y qué hacer.
-  await nuevaMesa.hover({ force: true })
+  // The notice on top pushes the page down as it loads, and a mouse already in
+  // place is left off the button: wait for it, then hover the still wrapper.
+  await expect(page.getByRole('alert').filter({ hasText: BLOCK_REASON })).toBeVisible()
+  await nuevaMesa.locator('..').hover()
   // Cada botón apagado tiene su tooltip en el DOM: solo interesa el abierto.
   const tooltip = page.locator('.v-tooltip .v-overlay__content:visible')
   await expect(tooltip).toContainText('Tu suscripción está vencida')
