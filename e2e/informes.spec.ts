@@ -277,8 +277,6 @@ test('ventas por cliente y producto: una fila por cliente, una columna por produ
   // The product columns are not among the ones to choose.
   await expect(page.getByRole('button', { name: 'Columnas (2)' })).toBeVisible()
 
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
-
   // By order too, each dispatch is its own row: Alfonso has two.
   await pickOptions(page, 'Agrupar por', ['Pedido'])
   await expect(alfonso).toHaveCount(2)

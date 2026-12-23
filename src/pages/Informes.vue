@@ -713,7 +713,7 @@ const headers = computed(() =>
     sortable: isDefined(column),
     fixed: keepsFirstColumn.value && index === 0,
     align: isNumeric(column) ? ('end' as const) : ('start' as const),
-    nowrap: groupable.value && keepsOneLine(column),
+    nowrap: groupable.value && (keepsOneLine(column) || (keepsFirstColumn.value && index === 0)),
   })),
 )
 
