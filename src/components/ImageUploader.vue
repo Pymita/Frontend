@@ -74,6 +74,8 @@ const props = withDefaults(defineProps<{
    * it when saved, so leaving without saving never breaks the saved image.
    */
   keepPrevious?: boolean
+  /** Another endpoint for the file (Servify's logo is no company's); returns the path to save */
+  upload?: (file: File) => Promise<string>
 }>(), { size: 72 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
@@ -91,7 +93,9 @@ const onSelect = async (selected: File | File[] | null) => {
   uploading.value = true
   error.value = ''
   try {
-    const url = await imagesService.upload(chosen, props.folder, props.keepPrevious ? null : props.modelValue)
+    const url = props.upload
+      ? await props.upload(chosen)
+      : await imagesService.upload(chosen, props.folder, props.keepPrevious ? null : props.modelValue)
     emit('update:modelValue', url)
   } catch (e: any) {
     error.value = errorMessage(e, 'No se pudo subir la imagen')
