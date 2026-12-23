@@ -87,26 +87,6 @@
 
       <v-col cols="12">
         <v-card>
-          <!-- Where the companies are billed: a company of the platform, with its own modules (12.1) -->
-          <div class="d-flex align-start ga-2 px-4 pt-4" role="region" aria-label="Facturación de la plataforma">
-            <v-icon class="text-medium-emphasis">mdi-receipt-text-outline</v-icon>
-            <span class="text-body-2">
-              <template v-if="billerCompany">
-                Las cuotas, cuentas de cobro, abonos y recibos de caja de cada empresa se manejan aquí, en
-                <router-link to="/plataforma/facturacion-automatica">Facturación automática</router-link> y
-                <router-link to="/plataforma/cartera">Cartera</router-link>.
-                <span class="text-medium-emphasis">
-                  Salen a nombre de <strong>{{ billerCompany.name }}</strong> (la fila marcada "Factura la plataforma"): esa es
-                  la empresa que factura, no un cliente. Vincula cada empresa en la columna Cartera.
-                </span>
-              </template>
-              <span v-else class="text-medium-emphasis">
-                Todavía no eliges con qué empresa facturas: hazlo en
-                <router-link to="/plataforma/facturacion-automatica">Facturación automática</router-link>
-                o con el botón de recibo en su fila (necesita Facturación automática).
-              </span>
-            </span>
-          </div>
           <!-- Which companies to see: real customers unless she picks another kind (remembered in this browser). -->
           <div class="d-flex flex-wrap align-center column-gap-4 px-4 pt-3">
             <v-chip-group
@@ -202,33 +182,15 @@
             </template>
             <template #item.billing="{ item }">
               <v-chip v-if="item.is_platform_biller" size="small" color="primary" variant="tonal" prepend-icon="mdi-receipt-text-outline">
-                Factura la plataforma
+                Emite los cobros
               </v-chip>
-              <!-- Read-only: what it owes is the billing company's Cartera. -->
+              <!-- Read-only: Cobros issues and collects it. -->
               <div v-else-if="item.billing && !item.is_template" class="py-1">
                 <v-chip :color="billingStatusColor(item.billing.status)" size="small" variant="tonal">
                   {{ billingStatusLabel(item.billing.status) }}
                 </v-chip>
-                <template v-if="item.billing.customer_id">
-                  <div v-if="item.billing.balance" class="text-caption tabular-nums">
-                    Debe {{ money(item.billing.balance) }}<span v-if="item.billing.overdue_balance" class="text-error"> · vencido {{ money(item.billing.overdue_balance) }}</span>
-                  </div>
-                  <div class="text-caption text-medium-emphasis">
-                    Cliente {{ item.billing.customer_name }}
-                    <v-btn
-                      icon="mdi-link-variant-off"
-                      size="x-small"
-                      variant="text"
-                      density="comfortable"
-                      :aria-label="`Desvincular ${item.name} de su cliente en ${billerCompany?.name}`"
-                      @click="unlinkCustomer(item)"
-                    />
-                  </div>
-                </template>
-                <div v-else-if="item.subscription">
-                  <v-btn size="x-small" variant="tonal" color="primary" class="mt-1" prepend-icon="mdi-link-variant" @click="openLinkDialog(item)">
-                    Vincular
-                  </v-btn>
+                <div v-if="item.billing.balance" class="text-caption tabular-nums">
+                  Debe {{ money(item.billing.balance) }}<span v-if="item.billing.overdue_balance" class="text-error"> · vencido {{ money(item.billing.overdue_balance) }}</span>
                 </div>
               </div>
               <span v-else class="text-medium-emphasis">—</span>
@@ -268,23 +230,6 @@
                       @click="toggleTestAccount(item)"
                     >
                       <v-icon size="small">{{ item.is_test ? 'mdi-flask-off-outline' : 'mdi-flask-outline' }}</v-icon>
-                    </v-btn>
-                  </template>
-                </v-tooltip>
-                <v-tooltip
-                  v-if="!item.is_template && item.modules.includes('recurring_billing')"
-                  :text="item.is_platform_biller ? 'Dejar de facturar la plataforma con esta empresa' : 'Facturar la plataforma con esta empresa'"
-                >
-                  <template #activator="{ props }">
-                    <v-btn
-                      v-bind="props"
-                      icon
-                      size="small"
-                      variant="text"
-                      :aria-label="item.is_platform_biller ? `Dejar de facturar la plataforma con ${item.name}` : `Facturar la plataforma con ${item.name}`"
-                      @click="toggleBiller(item)"
-                    >
-                      <v-icon size="small">{{ item.is_platform_biller ? 'mdi-receipt-text-remove-outline' : 'mdi-receipt-text-outline' }}</v-icon>
                     </v-btn>
                   </template>
                 </v-tooltip>
@@ -1235,136 +1180,24 @@
 
           <v-divider class="my-4" />
           <p class="text-subtitle-2 mb-2">Registrar pago manual</p>
-          <v-row dense>
-            <v-col cols="6">
-              <MoneyField v-model="paymentData.amount" label="Monto (COP)" empty-as-zero />
-            </v-col>
-            <v-col cols="6">
-              <v-text-field
-                v-model.number="paymentData.months"
-                label="Meses que cubre"
-                type="number"
-              />
-            </v-col>
-            <v-col cols="6">
-              <v-select
-                v-model="paymentData.method"
-                label="Método"
-                :items="methodOptions"
-                item-title="label"
-                item-value="value"
-              />
-            </v-col>
-            <v-col cols="6">
-              <v-text-field v-model="paymentData.reference" label="Referencia (opcional)" />
-            </v-col>
-          </v-row>
-
-          <!-- The same money in the billing company's Cartera: counted once (12.1) -->
-          <template v-if="selectedCompany.billing?.customer_id">
-            <v-radio-group
-              v-model="paymentData.billing"
-              density="compact"
-              hide-details
-              class="mb-2"
-              :label="`En la Cartera de ${billerCompany?.name ?? 'la empresa que factura'}`"
-            >
-              <v-radio value="abono" :label="`Registrar el abono allí (recibo de caja); debe ${money(selectedCompany.billing.balance ?? 0)}`" />
-              <v-radio value="receipt" label="Ya registré el abono en su Cartera" />
-              <v-radio value="none" label="Solo aquí: su Cartera no cambia" />
-            </v-radio-group>
-            <p v-if="paymentData.billing === 'abono'" class="text-caption text-medium-emphasis mb-2">
-              Si paga más de lo que debe, Facturación automática emite primero la cuenta de cobro de los meses que paga.
-            </p>
-            <v-text-field
-              v-if="paymentData.billing === 'receipt'"
-              v-model.number="paymentData.receipt_number"
-              type="number"
-              min="1"
-              prefix="RC-"
-              label="Recibo de caja de ese abono"
-              :rules="[(v: number | null) => !!v || 'Escribe el número del recibo de caja']"
-              class="mb-2"
-            />
-          </template>
-
-          <!-- Pago distinto al acuerdo: el motivo es obligatorio y queda escrito -->
-          <v-alert
-            v-if="paymentDiffers"
-            type="warning"
-            variant="tonal"
-            density="compact"
-            class="mb-2"
-          >
-            El valor acordado es {{ money(expectedPayment) }} por
-            {{ paymentData.months }} mes(es). Indica el motivo de la diferencia.
-          </v-alert>
-          <v-textarea
-            v-if="paymentDiffers"
-            v-model="paymentData.discrepancy_reason"
-            rows="2"
-            class="mb-2"
-          >
-            <template #label>
-              Motivo de la diferencia <span class="text-error font-weight-bold" title="Campo obligatorio">*</span>
-            </template>
-          </v-textarea>
-
-                <v-btn
-                  color="primary"
-                  block
-                  :loading="saving"
-            :disabled="!selectedCompany.subscription || !paymentData.amount || (paymentDiffers && !paymentData.discrepancy_reason.trim())"
-            @click="savePayment"
-          >
-            <v-icon start>mdi-cash-check</v-icon>
-            Registrar pago y extender periodo
-          </v-btn>
-          <p v-if="!selectedCompany.subscription" class="text-caption text-error mt-2">
+          <SubscriptionPaymentForm
+            v-if="selectedCompany.subscription"
+            :key="selectedCompany.id"
+            :company-id="selectedCompany.id"
+            :monthly-price="subscriptionData.monthly_price"
+            :balance="selectedCompany.billing?.balance ?? 0"
+            :issues="!!selectedCompany.billing && !selectedCompany.is_test && !selectedCompany.is_template"
+            :has-document="!!(selectedCompany.billing?.customer_id || selectedCompany.nit)"
+            @saved="onPaymentSaved"
+            @error="notify($event, 'error')"
+          />
+          <p v-else class="text-caption text-error mt-2">
             Guarda primero la suscripción para poder registrar pagos.
           </p>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" @click="subscriptionDialog = false">Cerrar</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <!-- Dialog: the company as a customer of the billing company (12.1) -->
-    <v-dialog v-model="linkDialog" max-width="520">
-      <v-card v-if="linkTarget">
-        <v-card-title class="text-wrap">Vincular {{ linkTarget.name }}</v-card-title>
-        <v-card-text>
-          <p class="text-body-2 mb-3">
-            La empresa queda como cliente en Facturación automática y Cartera. Si ya existe un cliente con este documento, se usa ese;
-            si no, se crea con estos datos<template v-if="linkTarget.subscription?.monthly_price">
-            y su cuota de {{ money(linkTarget.subscription.monthly_price) }}</template>.
-          </p>
-          <v-form ref="linkForm" @submit.prevent="saveLink">
-            <v-text-field v-model="linkData.name" label="Nombre o razón social" :rules="[(v: string) => !!v.trim() || 'Escribe el nombre']" />
-            <v-row dense>
-              <v-col cols="4">
-                <v-select v-model="linkData.document_type" :items="['NIT', 'CC', 'CE']" label="Tipo" />
-              </v-col>
-              <v-col cols="8">
-                <v-text-field
-                  v-model="linkData.document_number"
-                  label="Número de documento"
-                  :rules="[(v: string) => !!v.trim() || 'Escribe el documento']"
-                  :hint="linkDigit ? `DV ${linkDigit} · lo calcula el sistema` : 'El de Datos del negocio de la empresa'"
-                  persistent-hint
-                />
-              </v-col>
-            </v-row>
-            <v-text-field v-model="linkData.email" label="Correo (opcional)" type="email" class="mt-2" />
-            <v-text-field v-model="linkData.phone" label="Teléfono (opcional)" />
-          </v-form>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="linkDialog = false">Cancelar</v-btn>
-          <v-btn color="primary" variant="flat" :loading="linking" @click="saveLink">Vincular</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -1564,7 +1397,7 @@ import PasswordField from '../components/PasswordField.vue'
 import TwoFactorSetup from '../components/TwoFactorSetup.vue'
 import DateField from '../components/DateField.vue'
 import MoneyField from '../components/MoneyField.vue'
-import { customerVerificationDigit } from '../utils/validation'
+import SubscriptionPaymentForm from '../components/SubscriptionPaymentForm.vue'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -1586,13 +1419,6 @@ const statusOptions = [
   { label: 'Activa', value: 'active' },
   { label: 'En gracia', value: 'grace' },
   { label: 'Suspendida', value: 'suspended' },
-]
-
-const methodOptions = [
-  { label: 'Transferencia', value: 'transfer' },
-  { label: 'Efectivo', value: 'cash' },
-  { label: 'Pasarela', value: 'gateway' },
-  { label: 'Otro', value: 'other' },
 ]
 
 const snackbar = ref({ show: false, text: '', color: 'success' })
@@ -1638,12 +1464,12 @@ const methodLabel = (method: string): string => ({
 }[method] || method)
 
 
-// --- Billing the companies through the platform's billing company (12.1) ---
+// --- What each company owes Servify, from Cobros (12.1) ---
 const billingStatusLabel = (status: CompanyBillingStatus): string => ({
   up_to_date: 'Al día',
   pending: 'Por pagar',
   overdue: 'En mora',
-  unlinked: 'Sin vincular',
+  unlinked: 'Sin cobros',
 }[status] || status)
 
 const billingStatusColor = (status: CompanyBillingStatus): string => ({
@@ -1653,83 +1479,11 @@ const billingStatusColor = (status: CompanyBillingStatus): string => ({
   unlinked: 'secondary',
 }[status] || 'secondary')
 
-// The company whose Clientes, Facturación automática and Cartera bill the others.
-const billerCompany = computed(() => companies.value.find(company => company.is_platform_biller) ?? null)
-
-const toggleBiller = async (company: PlatformCompany) => {
-  const other = billerCompany.value
-  if (!company.is_platform_biller && other && other.id !== company.id
-    && !window.confirm(`Hoy factura "${other.name}". Si factura "${company.name}", las empresas se desvinculan de los clientes de "${other.name}". ¿Continuar?`)) return
-  if (company.is_platform_biller
-    && !window.confirm(`Si "${company.name}" deja de facturar la plataforma, las empresas se desvinculan de sus clientes (los clientes y su cartera se quedan allí). ¿Continuar?`)) return
-  try {
-    await platformService.updateCompany(company.id, { is_platform_biller: !company.is_platform_biller })
-    notify(company.is_platform_biller
-      ? `"${company.name}" ya no factura la plataforma.`
-      : `"${company.name}" factura ahora la plataforma: vincula cada empresa con su cliente allí.`)
-    await Promise.all([loadCompanies(), loadActivity()])
-  } catch (error) {
-    notify(errorMessage(error, 'No fue posible cambiar la empresa que factura. Inténtalo de nuevo.'), 'error')
-  }
-}
-
-const linkDialog = ref(false)
-const linkTarget = ref<PlatformCompany | null>(null)
-const linkForm = ref()
-const linking = ref(false)
-const linkData = ref({ name: '', document_type: 'NIT', document_number: '', email: '', phone: '' })
-const linkDigit = computed(() => customerVerificationDigit(linkData.value.document_type, linkData.value.document_number))
-
-/** Starts from the company's own data: its name, Datos del negocio's NIT, its email and phone. */
-const openLinkDialog = (company: PlatformCompany) => {
-  linkTarget.value = company
-  linkData.value = {
-    name: company.name,
-    document_type: 'NIT',
-    document_number: company.nit ?? '',
-    email: company.email ?? '',
-    phone: company.phone ?? '',
-  }
-  linkDialog.value = true
-}
-
-const saveLink = async () => {
-  if (!linkTarget.value) return
-  const { valid } = await linkForm.value.validate()
-  if (!valid) return
-  linking.value = true
-  try {
-    notify(await platformService.linkBillingCustomer(linkTarget.value.id, {
-      name: linkData.value.name.trim(),
-      document_type: linkData.value.document_type,
-      document_number: linkData.value.document_number.trim(),
-      email: linkData.value.email.trim() || null,
-      phone: linkData.value.phone.trim() || null,
-    }))
-    linkDialog.value = false
-    await loadCompanies()
-  } catch (error) {
-    notify(errorMessage(error, 'No fue posible vincular la empresa. Inténtalo de nuevo.'), 'error')
-  } finally {
-    linking.value = false
-  }
-}
-
-const unlinkCustomer = async (company: PlatformCompany) => {
-  if (!window.confirm(`¿Desvincular "${company.name}" de su cliente? El cliente y su cartera se quedan en "${billerCompany.value?.name}".`)) return
-  try {
-    notify(await platformService.unlinkBillingCustomer(company.id))
-    await loadCompanies()
-  } catch (error) {
-    notify(errorMessage(error, 'No fue posible desvincular la empresa. Inténtalo de nuevo.'), 'error')
-  }
-}
-
 // --- Which companies the list shows: every one is loaded, so the filter and its counts are computed here ---
-type CompanyView = 'real' | 'test' | 'mine' | 'templates' | 'deleted' | 'all'
+type CompanyView = 'real' | 'test' | 'templates' | 'deleted' | 'all'
 const COMPANY_VIEW_KEY = 'pos.platform.companyView'
 const COMPANY_VIEWS: { value: CompanyView; title: string; empty: string; matches: (company: PlatformCompany) => boolean }[] = [
-  // Company::realCustomers(), minus the platform's own billing company and what was deleted.
+  // Company::realCustomers(), minus a company that issues the charges and what was deleted.
   {
     value: 'real',
     title: 'Reales',
@@ -1737,7 +1491,6 @@ const COMPANY_VIEWS: { value: CompanyView; title: string; empty: string; matches
     matches: c => !c.is_template && !c.is_test && !c.is_platform_biller && !c.data_deleted_at,
   },
   { value: 'test', title: 'De prueba', empty: 'No hay cuentas de prueba.', matches: c => c.is_test && !c.is_template && !c.data_deleted_at },
-  { value: 'mine', title: 'La mía', empty: 'Ninguna empresa factura la plataforma.', matches: c => c.is_platform_biller },
   { value: 'templates', title: 'Plantillas', empty: 'No hay plantillas.', matches: c => c.is_template },
   { value: 'deleted', title: 'Datos eliminados', empty: 'Ninguna empresa tiene los datos eliminados.', matches: c => !!c.data_deleted_at },
   { value: 'all', title: 'Todas', empty: 'No hay empresas.', matches: () => true },
@@ -2042,31 +1795,6 @@ const subscriptionData = ref({
   monthly_price: null as number | null,
   seller_id: null as number | null,
 })
-const emptyPayment = (company?: PlatformCompany) => ({
-  amount: 0,
-  months: 1,
-  method: 'transfer' as const,
-  reference: '',
-  discrepancy_reason: '',
-  paid_at: '',
-  // A linked company's payment is also its abono in the billing company's Cartera.
-  billing: (company?.billing?.customer_id ? 'abono' : 'none') as 'abono' | 'receipt' | 'none',
-  receipt_number: null as number | null,
-})
-const paymentData = ref(emptyPayment())
-
-// Pago vs. acuerdo: si el monto no es precio × meses, se exige motivo.
-const expectedPayment = computed(() => {
-  const price = subscriptionData.value.monthly_price
-  return price !== null && price > 0 ? price * (paymentData.value.months || 1) : null
-})
-const paymentDiffers = computed(
-  () =>
-    expectedPayment.value !== null &&
-    paymentData.value.amount > 0 &&
-    Math.abs(paymentData.value.amount - expectedPayment.value) > 0.01,
-)
-
 const openSubscriptionDialog = (company: PlatformCompany) => {
   selectedCompany.value = company
   subscriptionData.value = {
@@ -2079,7 +1807,6 @@ const openSubscriptionDialog = (company: PlatformCompany) => {
     monthly_price: company.subscription?.monthly_price ?? null,
     seller_id: company.subscription?.seller_id ?? null,
   }
-  paymentData.value = emptyPayment(company)
   subscriptionDialog.value = true
 }
 
@@ -2102,34 +1829,13 @@ const saveSubscription = async () => {
   }
 }
 
-const savePayment = async () => {
-  if (!selectedCompany.value) return
-
-  saving.value = true
-  try {
-    const { message, payment } = await platformService.registerPayment(selectedCompany.value.id, {
-      amount: paymentData.value.amount,
-      months: paymentData.value.months,
-      method: paymentData.value.method,
-      reference: paymentData.value.reference || undefined,
-      paid_at: paymentData.value.paid_at || undefined,
-      discrepancy_reason: paymentDiffers.value
-        ? paymentData.value.discrepancy_reason.trim()
-        : undefined,
-      billing: selectedCompany.value.billing?.customer_id ? paymentData.value.billing : 'none',
-      receipt_number: paymentData.value.billing === 'receipt' ? paymentData.value.receipt_number ?? undefined : undefined,
-    })
-    // The API names the recibo de caja when the payment is one in the billing company's Cartera.
-    notify(payment.billing_receipt_number ? message : 'Pago registrado y periodo extendido')
-    subscriptionDialog.value = false
-    const reopened = detailDialog.value && detail.value?.id === selectedCompany.value.id ? detail.value.id : null
-    await Promise.all([loadCompanies(), loadActivity()])
-    if (reopened) detail.value = await platformService.getCompany(reopened)
-  } catch (error: any) {
-    notify(errorMessage(error, 'No fue posible registrar el pago. Inténtalo de nuevo.'), 'error')
-  } finally {
-    saving.value = false
-  }
+const onPaymentSaved = async (message: string) => {
+  const companyId = selectedCompany.value?.id
+  notify(message)
+  subscriptionDialog.value = false
+  const reopened = detailDialog.value && detail.value?.id === companyId ? detail.value?.id : null
+  await Promise.all([loadCompanies(), loadActivity()])
+  if (reopened) detail.value = await platformService.getCompany(reopened)
 }
 
 // --- Cuenta de prueba / cliente real ---
@@ -2471,7 +2177,7 @@ const activityPanels = computed(() => {
     },
     {
       key: 'billing_overdue',
-      title: `En mora con ${billerCompany.value?.name ?? 'la empresa que factura'}`,
+      title: 'En mora',
       rows: (report.billing_overdue ?? []).map(company => ({
         id: company.id,
         title: company.name,

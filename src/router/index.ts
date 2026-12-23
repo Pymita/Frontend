@@ -17,6 +17,7 @@ const Gastos = () => import('../pages/Gastos.vue')
 const FacturacionAutomatica = () => import('../pages/FacturacionAutomatica.vue')
 const Cartera = () => import('../pages/Cartera.vue')
 const Plataforma = () => import('../pages/Plataforma.vue')
+const PlataformaCobros = () => import('../pages/PlataformaCobros.vue')
 const PlataformaFacturacion = () => import('../pages/PlataformaFacturacion.vue')
 const Empleados = () => import('../pages/Empleados.vue')
 const Kardex = () => import('../pages/Kardex.vue')
@@ -243,6 +244,13 @@ export const routes: RouteRecordRaw[] = [
     name: 'Plataforma',
     component: Plataforma,
     meta: { requiresAuth: true, requiresSuperAdmin: true, section: 'companies' }
+  },
+  // The monthly fee of each company (12.1); it prints its cuentas de cobro as Servify.
+  {
+    path: '/plataforma/cobros',
+    name: 'PlataformaCobros',
+    component: PlataformaCobros,
+    meta: { requiresAuth: true, requiresSuperAdmin: true, platformBilling: true }
   },
   // The tenant's Facturación automática and Cartera, as the platform's billing
   // company (12.1): same pages, in the tenant's order, after Empresas.

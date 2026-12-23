@@ -1,13 +1,16 @@
 import api from './api'
 import type {
+  BillingDataPayload,
   CompanyDeletionPlan,
-  LinkBillingCustomerPayload,
   CompanyDeletionSummary,
   CreateCompanyPayload,
   DeleteCompanyPayload,
+  IssuerPayload,
   PlatformActivity,
+  PlatformCharges,
   PlatformCompany,
   PlatformCompanyDetail,
+  PlatformIssuer,
   PlatformSale,
   PlatformSeller,
   PlatformSubscription,
@@ -43,7 +46,7 @@ class PlatformService {
 
   async updateCompany(
     id: number,
-    payload: Partial<Pick<PlatformCompany, 'name' | 'slug' | 'email' | 'phone' | 'city' | 'is_test' | 'is_platform_biller' | 'business_type' | 'modules' | 'order_mode'>>,
+    payload: Partial<Pick<PlatformCompany, 'name' | 'slug' | 'email' | 'phone' | 'city' | 'is_test' | 'business_type' | 'modules' | 'order_mode'>>,
   ): Promise<PlatformCompany> {
     const response = await api.put<ApiEnvelope<PlatformCompany>>(`/platform/companies/${id}`, payload)
     return response.data.data
@@ -93,7 +96,7 @@ class PlatformService {
     return response.data.data
   }
 
-  /** `payment.billing_receipt_number`: the recibo de caja of the billing company it is. */
+  /** `payment.billing_receipt_number`: the recibo de caja it went out with. */
   async registerPayment(
     companyId: number,
     payload: RegisterPaymentPayload,
@@ -105,15 +108,40 @@ class PlatformService {
     return { ...response.data.data, message: response.data.message ?? '' }
   }
 
-  // --- The company as a customer of the platform's billing company (12.1) ---
-  /** Returns the API's message: whether the customer was created (with its fee) or already existed. */
-  async linkBillingCustomer(companyId: number, payload: LinkBillingCustomerPayload): Promise<string> {
-    const response = await api.put<ApiEnvelope<unknown>>(`/platform/companies/${companyId}/subscription/billing-customer`, payload)
+  // --- Cobros: the monthly fee of each company (12.1) ---
+  async charges(month: string): Promise<PlatformCharges> {
+    const response = await api.get<ApiEnvelope<PlatformCharges>>('/platform/charges', { params: { month } })
+    return response.data.data
+  }
+
+  /** Issues the month's cuenta de cobro; returns the API's message, which says how many. */
+  async generateCharges(month: string, companyIds: number[]): Promise<string> {
+    const response = await api.post<ApiEnvelope<unknown>>('/platform/charges', { month, company_ids: companyIds })
     return response.data.message ?? ''
   }
 
-  async unlinkBillingCustomer(companyId: number): Promise<string> {
-    const response = await api.delete<ApiEnvelope<unknown>>(`/platform/companies/${companyId}/subscription/billing-customer`)
+  async getIssuer(): Promise<PlatformIssuer> {
+    const response = await api.get<ApiEnvelope<PlatformIssuer>>('/platform/issuer')
+    return response.data.data
+  }
+
+  /** Returns the API's message: it says how many companies still lack a NIT. */
+  async saveIssuer(payload: IssuerPayload): Promise<string> {
+    const response = await api.put<ApiEnvelope<PlatformIssuer>>('/platform/issuer', payload)
+    return response.data.message ?? ''
+  }
+
+  async uploadIssuerLogo(file: File): Promise<string> {
+    const form = new FormData()
+    form.append('image', file)
+    const response = await api.post<ApiEnvelope<{ url: string }>>('/platform/issuer/logo', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return response.data.data.url
+  }
+
+  async saveBillingData(companyId: number, payload: BillingDataPayload): Promise<string> {
+    const response = await api.put<ApiEnvelope<unknown>>(`/platform/companies/${companyId}/subscription/billing-customer`, payload)
     return response.data.message ?? ''
   }
 
