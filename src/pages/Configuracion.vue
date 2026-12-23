@@ -25,83 +25,7 @@
             Van en el encabezado de las facturas, cuentas de cobro y recibos de caja que imprimes.
             Los campos con <span class="text-error font-weight-bold">*</span> son obligatorios.
           </p>
-          <v-form ref="businessFormRef">
-            <v-row dense>
-              <v-col cols="12" md="6">
-                <v-text-field v-model="businessForm.legal_name" :rules="[required]">
-                  <template #label>Nombre o razón social <span class="text-error font-weight-bold" title="Campo obligatorio">*</span></template>
-                </v-text-field>
-              </v-col>
-              <v-col cols="12" md="6">
-                <v-text-field v-model="businessForm.trade_name" label="Nombre comercial (opcional)" />
-              </v-col>
-              <v-col cols="8" md="3">
-                <v-text-field
-                  v-model="businessForm.nit"
-                  :rules="[required, documentRule('NIT')]"
-                  hint="Persona natural: tu cédula, que es tu NIT en el RUT"
-                  persistent-hint
-                  @blur="tidyNit"
-                >
-                  <template #label>NIT <span class="text-error font-weight-bold" title="Campo obligatorio">*</span></template>
-                </v-text-field>
-              </v-col>
-              <v-col cols="4" md="2">
-                <v-text-field
-                  :model-value="nitDigit ?? ''"
-                  label="DV"
-                  readonly
-                  hint="Lo calcula el sistema"
-                  persistent-hint
-                  aria-label="Dígito de verificación del NIT del negocio"
-                />
-              </v-col>
-              <v-col cols="12" md="3">
-                <v-select
-                  v-model="businessForm.tax_regime"
-                  :items="taxRegimeOptions"
-                  label="Régimen"
-                  clearable
-                />
-              </v-col>
-              <v-col cols="12" md="4">
-                <v-text-field v-model="businessForm.phone" :rules="[required]" hint="Puedes poner varios: 3159276091 - 3001571023" persistent-hint>
-                  <template #label>Teléfonos <span class="text-error font-weight-bold" title="Campo obligatorio">*</span></template>
-                </v-text-field>
-              </v-col>
-              <v-col cols="12" md="6">
-                <v-text-field v-model="businessForm.address" :rules="[required]">
-                  <template #label>Dirección <span class="text-error font-weight-bold" title="Campo obligatorio">*</span></template>
-                </v-text-field>
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-text-field v-model="businessForm.city" label="Ciudad" />
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-text-field v-model="businessForm.department" label="Departamento" />
-              </v-col>
-              <v-col cols="12" md="6">
-                <v-text-field v-model="businessForm.email" label="Correo (opcional)" type="email" />
-              </v-col>
-              <v-col cols="12" md="6">
-                <ImageUploader v-model="businessForm.logo_url" folder="companies" label="Logo (opcional)" contain keep-previous />
-                <p class="text-caption text-medium-emphasis mt-1">
-                  Sale en el encabezado de cada documento y arriba en la tirilla. Guarda los datos del negocio para usarlo.
-                </p>
-              </v-col>
-              <v-col cols="12">
-                <v-textarea
-                  v-model="businessForm.document_notes"
-                  label="Observaciones de los documentos"
-                  placeholder="Ej.: Favor consignar en Cta ahorros 37342931449 Bancolombia a nombre de…"
-                  hint="Salen en las observaciones de cada factura y cuenta de cobro"
-                  persistent-hint
-                  rows="2"
-                  auto-grow
-                />
-              </v-col>
-            </v-row>
-          </v-form>
+          <BusinessDataForm ref="businessFormRef" v-model="businessForm" />
           <div class="d-flex justify-end mt-3">
             <LockableButton color="primary" :loading="savingBusiness" @click="saveBusiness">
               Guardar datos del negocio
@@ -850,15 +774,15 @@ import invoicingService, { type InvoicingResolution, type ResolutionStatus } fro
 import ElectronicInvoicingSettings from '../components/ElectronicInvoicingSettings.vue'
 import LockableButton from '../components/LockableButton.vue'
 import TicketPrinterSettings from '../components/TicketPrinterSettings.vue'
-import ImageUploader from '../components/ImageUploader.vue'
+import BusinessDataForm from '../components/BusinessDataForm.vue'
 import DateField from '../components/DateField.vue'
 import MoneyField from '../components/MoneyField.vue'
 import { useReadOnly } from '../composables/useReadOnly'
 import { usePaymentMethods } from '../composables/usePaymentMethods'
-import { billingService, type BusinessForm } from '../services/billingService'
+import { billingService, emptyBusiness, type BusinessForm } from '../services/billingService'
 import salesService, { type PaymentDocument, type PaymentMethodPayload, type PaymentMethodRow } from '../services/salesService'
 import type { DocumentBusiness } from '../utils/printDocuments'
-import { label, options, orderModeHints, orderModeLabels, paymentDocumentLabels, taxKindLabels, taxRegimeLabels, withholdingTypeLabels } from '../utils/labels'
+import { label, options, orderModeHints, orderModeLabels, paymentDocumentLabels, taxKindLabels, withholdingTypeLabels } from '../utils/labels'
 import { useAuthStore } from '../stores/auth'
 import { effectiveFeatures, type OrderMode } from '../types/auth'
 import { toIsoDate } from '../utils/dates'
@@ -871,10 +795,6 @@ import {
   PAYMENT_METHOD_NAME_MAX_LENGTH,
   accountRule,
   bankAccountRule,
-  customerVerificationDigit,
-  documentProblem,
-  documentRule,
-  normalizeDocument,
   paymentMethodNameRules,
 } from '../utils/validation'
 
@@ -911,29 +831,7 @@ const load = async () => {
 const business = ref<DocumentBusiness | null>(null)
 const businessFormRef = ref<any>(null)
 const savingBusiness = ref(false)
-const emptyBusiness = (): BusinessForm => ({
-  legal_name: '',
-  trade_name: '',
-  nit: '',
-  tax_regime: null,
-  address: '',
-  city: '',
-  department: '',
-  phone: '',
-  email: '',
-  document_notes: '',
-  logo_url: null,
-})
 const businessForm = ref<BusinessForm>(emptyBusiness())
-const required = (v: string | null | undefined) => !!(v && String(v).trim()) || 'Este campo es obligatorio'
-const taxRegimeOptions = options(taxRegimeLabels)
-// Live, as the customer forms show it; the API computes the one every document prints.
-const nitDigit = computed(() => customerVerificationDigit('NIT', normalizeDocument(businessForm.value.nit, 'NIT')))
-const tidyNit = () => {
-  if (!documentProblem(businessForm.value.nit, 'NIT')) {
-    businessForm.value.nit = normalizeDocument(businessForm.value.nit, 'NIT')
-  }
-}
 
 const loadBusiness = async () => {
   try {

@@ -24,9 +24,9 @@
       density="compact"
       class="mb-4">
       Tus facturas y recibos salen solo con el nombre de la empresa.
-      <!-- Plataforma has no Configuración: the billing company's admin completes it. -->
+      <!-- Plataforma has no Configuración: its data are in Cobros. -->
       <template v-if="platformBilling">
-        Completa el NIT, la dirección y los teléfonos en Configuración › Datos del negocio de la empresa que factura la plataforma, entrando con su usuario.
+        Completa el NIT, la dirección y los teléfonos en <router-link to="/plataforma/cobros">Cobros › Datos de Servify</router-link>.
       </template>
       <template v-else-if="isAdmin">
         Completa el NIT, la dirección y los teléfonos en
