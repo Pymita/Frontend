@@ -167,6 +167,37 @@ test('crea un cliente con su fecha de ingreso y segmentos, agrega y quita segmen
 })
 
 /**
+ * A message raised while the previous one is still open used to inherit its
+ * countdown and vanish almost at once: each one stays its own 3 seconds.
+ */
+test('un aviso que llega con otro abierto se queda en pantalla su tiempo completo', async ({ page, request }) => {
+  const company = await createCompany(request, 'segmentos-avisos', { business_type: 'restaurant' })
+  await arrangeSegments(request, company.token)
+  await loginUI(page, company.credentials.email, company.credentials.password)
+  await page.goto('/clientes')
+
+  const dialog = page.getByRole('dialog')
+  const beto = customerRow(page, 'Beto Grado 4').locator('input[type="checkbox"]')
+  await beto.check()
+  await page.getByRole('button', { name: 'Agregar a segmento' }).click()
+  await pickOptions(page, 'Segmentos', ['Chinchiná'])
+  await dialog.getByRole('button', { name: 'Agregar', exact: true }).click()
+  await expect(page.getByText(/al segmento «Chinchiná»/)).toBeVisible()
+  const first = Date.now()
+
+  await beto.check()
+  await page.getByRole('button', { name: 'Quitar de segmento' }).click()
+  await pickOptions(page, 'Segmentos', ['Chinchiná'])
+  // Late in the first message's 3 seconds, while it is still open.
+  await page.waitForTimeout(Math.max(0, first + 2000 - Date.now()))
+  await dialog.getByRole('button', { name: 'Quitar', exact: true }).click()
+  const second = page.getByText('Se quitó el segmento «Chinchiná» a 1 cliente.')
+  await expect(second).toBeVisible()
+  await page.waitForTimeout(1800)
+  await expect(second).toBeVisible({ timeout: 1 })
+})
+
+/**
  * El tipo de persona y "cliente frecuente" se guardan: antes el backend los
  * descartaba y la tabla siempre decía "Natural" sin estrella.
  */
