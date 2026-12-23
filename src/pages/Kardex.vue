@@ -559,7 +559,8 @@ import MoneyField from '../components/MoneyField.vue'
 import PurchaseInvoiceXml from '../components/PurchaseInvoiceXml.vue'
 
 // Documentos que el sistema genera solo: no se pueden registrar a mano.
-const AUTOMATIC_CODES = ['SI', 'FV', 'NC']
+// ECS and DCS come from Consignación, which owns the supplier's merchandise.
+const AUTOMATIC_CODES = ['SI', 'FV', 'NC', 'ECS', 'DCS']
 
 const DIRECTIONS: { value: 'in' | 'out'; title: string }[] = [
   { value: 'in', title: 'Entrada' },

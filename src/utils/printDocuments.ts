@@ -18,6 +18,7 @@ import { documentBase, verificationDigit } from './validation'
 import { closeMethodLabel, compareMethodKeys, drawerText, paymentMethodLabel } from '../composables/usePaymentMethods'
 import type { CashSession, CashWithdrawal, PaymentLine, PaymentMethodDetail } from '../services/salesService'
 import type { OrderReceipt, ReceiptTimeDetail, TaxBreakdownLine } from '../services/ordersService'
+import type { Settlement } from '../services/consignmentService'
 
 export interface DocumentBusiness {
   legal_name: string
@@ -576,6 +577,62 @@ export const cashWithdrawalHtml = (business: DocumentBusiness, withdrawal: CashW
       <div>${withdrawal.notes ? escape(withdrawal.notes) : '&nbsp;'}</div>
     </div>
     ${footer('ENTREGA (CAJERO)', 'RECIBE')}
+  </section>`
+
+/**
+ * Liquidación de consignación (Consignación): what was sold of a supplier's
+ * merchandise up to the cut-off and is owed at the agreed price. Built from
+ * the lines kept when it was settled, so a reprint never changes. The
+ * supplier issues its invoice for this total; both sign.
+ */
+export const consignmentSettlementHtml = (business: DocumentBusiness, settlement: Settlement): string => `
+  <section class="document">
+    ${header(business, 'LIQUIDACIÓN DE CONSIGNACIÓN', settlement.label)}
+    <div class="box party">
+      <div class="party-grid">
+        <div>
+          ${partyRows([
+            ['CONSIGNANTE', settlement.supplier?.name],
+            documentRow(settlement.supplier?.document_type ?? 'NIT', settlement.supplier?.document_number, 'NIT'),
+            ['TELÉFONO', settlement.supplier?.phone],
+          ])}
+        </div>
+        <div>
+          ${partyRows([
+            ['VENTAS HASTA', dmy(settlement.cut_off)],
+            ['ELABORADA', settlement.created_at ? formatFullDateTime(settlement.created_at) : null],
+            ['ESTADO', settlement.status === 'paid' ? `Pagada el ${dmy(settlement.paid_at)}` : settlement.status === 'cancelled' ? 'Anulada' : 'Por pagar'],
+          ])}
+        </div>
+      </div>
+    </div>
+    <div class="box items">
+      <table>
+        <thead>
+          <tr><th class="left">PRODUCTO</th><th class="right">VENDIDO</th><th class="right">DEVUELTO</th><th class="right">A PAGAR</th><th class="right">VALOR</th></tr>
+        </thead>
+        <tbody>
+          ${settlement.lines.map(line => `
+          <tr>
+            <td class="left">${escape(line.product)}</td>
+            <td class="right">${lineQuantity(line.out_quantity, line.unit)}</td>
+            <td class="right">${line.back_quantity ? lineQuantity(line.back_quantity, line.unit) : '—'}</td>
+            <td class="right">${lineQuantity(line.quantity, line.unit)}</td>
+            <td class="right">${money(line.value)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="totals">
+        <div class="grand-total"><span>TOTAL A PAGAR AL CONSIGNANTE:</span> <span>${money(settlement.total)}</span></div>
+      </div>
+    </div>
+    <div class="son"><span class="label">SON:</span> ${escape(amountInWords(settlement.total))}</div>
+    ${notesBox([
+      settlement.notes,
+      settlement.payment_note ? `Pago: ${settlement.payment_note}` : '',
+      'Valores al precio pactado por unidad. El consignante factura este total; la mercancía no vendida sigue siendo suya.',
+    ])}
+    ${footer('ELABORÓ', 'CONSIGNANTE')}
   </section>`
 
 const withdrawalsTable = (withdrawals: CashWithdrawal[], total: number): string => `
