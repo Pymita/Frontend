@@ -712,7 +712,7 @@
 
     <CustomerImportDialog v-model="importDialog" @imported="onCustomersImported" />
 
-    <v-snackbar v-model="snackbar" :color="snackbarColor" :timeout="snackbarColor === 'error' ? 9000 : 3000" closable>
+    <v-snackbar v-model="snackbar" :color="snackbarColor" :timeout="snackbarTimeout" closable>
       {{ snackbarText }}
     </v-snackbar>
   </v-container>
@@ -775,6 +775,7 @@ const saving = ref(false)
 const snackbar = ref(false)
 const snackbarText = ref('')
 const snackbarColor = ref('success')
+const snackbarTimeout = ref(3000)
 
 const form = ref<any>(null)
 
@@ -1107,6 +1108,10 @@ const deleteCliente = async (cliente: Customer) => {
 }
 
 const showMessage = (text: string, color: 'success' | 'error' | 'warning') => {
+  // An open snackbar only restarts its countdown when `timeout` changes: one
+  // millisecond more gives a message its full time without reopening it.
+  const duration = color === 'error' ? 9000 : 3000
+  snackbarTimeout.value = snackbarTimeout.value === duration ? duration + 1 : duration
   snackbarText.value = text
   snackbarColor.value = color
   snackbar.value = true
