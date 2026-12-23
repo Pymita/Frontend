@@ -231,6 +231,66 @@ test('el Excel trae las columnas de la pantalla, la fila Total y los filtros en 
   expect(filters).toContainEqual(['Agrupado por', 'Día y Vendedor'])
 })
 
+/** The owner's dispatch sheet: customers down, products across, the value of each row and the totals below. */
+test('ventas por cliente y producto: una fila por cliente, una columna por producto con sus cantidades, y por pedido cada despacho', async ({ page, request }) => {
+  const stamp = Date.now()
+  const shop = await createRestaurant(request, `despachos-${stamp}`)
+  const names = ['Arroz Despacho', 'Panela Despacho', 'Huevos Despacho', 'Aceite Despacho', 'Azúcar Despacho', 'Café Despacho', 'Lentejas Despacho', 'Harina Despacho']
+  const products: number[] = []
+  for (const [index, name] of names.entries()) products.push(await createProduct(request, shop.auth, name, 10000 - index * 1000))
+  const customers: number[] = []
+  for (const [index, name] of ['Alfonso Marino', 'Berta Tienda'].entries()) {
+    const created = await request.post(`${API}/customers`, { headers: shop.auth, data: { document_type: 'CC', document_number: `46900${index}`, name } })
+    expect(created.status(), await created.text()).toBe(201)
+    customers.push((await created.json()).data.id)
+  }
+  const dispatch = async (customer: number, lines: [number, number][]): Promise<string> => {
+    const order = await request.post(`${API}/orders`, {
+      headers: shop.auth,
+      data: { customer_id: customers[customer], items: lines.map(([product, quantity]) => ({ product_id: products[product], quantity })) },
+    })
+    expect(order.status(), await order.text()).toBe(201)
+    const paid = await request.post(`${API}/orders/${(await order.json()).data.id}/pay`, { headers: shop.auth, data: { payment_method: 'cash' } })
+    expect(paid.ok(), await paid.text()).toBeTruthy()
+    return (await paid.json()).data.created_at
+  }
+  await dispatch(0, [[0, 10], [1, 4]])
+  await dispatch(0, [[0, 5], [2, 30]])
+  const at = await dispatch(1, [[1, 6], [3, 2], [4, 3], [5, 1], [6, 2], [7, 2]])
+
+  await freezeTime(page, at)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginUI(page, shop.credentials.email, shop.credentials.password, shop.slug)
+  await page.goto('/informes')
+  await chooseReport(page, 'Ventas por cliente y producto')
+
+  const alfonso = bodyRow(page, 'Alfonso Marino')
+  await expect(alfonso).toHaveCount(1)
+  expect((await headerTexts(page)).slice(0, 2)).toEqual(['Cliente', 'Valor'])
+  expect((await headerTexts(page)).slice(2).sort()).toEqual([...names].sort())
+  await expect(await cellUnder(page, alfonso, 'Valor')).toHaveText('$426.000')
+  await expect(await cellUnder(page, alfonso, 'Arroz Despacho')).toHaveText('15')
+  await expect(await cellUnder(page, alfonso, 'Huevos Despacho')).toHaveText('30')
+  await expect(await cellUnder(page, alfonso, 'Café Despacho')).toHaveText('—')
+  await expect(await cellUnder(page, totalRow(page), 'Panela Despacho')).toHaveText('10')
+  await expect(await cellUnder(page, totalRow(page), 'Valor')).toHaveText('$531.000')
+  // The product columns are not among the ones to choose.
+  await expect(page.getByRole('button', { name: 'Columnas (2)' })).toBeVisible()
+
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
+
+  // By order too, each dispatch is its own row: Alfonso has two.
+  await pickOptions(page, 'Agrupar por', ['Pedido'])
+  await expect(alfonso).toHaveCount(2)
+  await expect(await cellUnder(page, alfonso.filter({ hasText: '$290.000' }), 'Pedido')).toHaveText(/^#\d+$/)
+
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar Excel' }).click()
+  const rows = xlsxRows(readFileSync(await (await downloading).path())).filter(row => row.some(cell => cell !== ''))
+  expect(rows[0]).toEqual(await headerTexts(page))
+  expect(rows.at(-1)![rows[0]!.indexOf('Arroz Despacho')]).toBe('15')
+})
+
 /**
  * A restaurant with automatic billing: a comprobante sold before its DIAN
  * resolution, then FE1 to a registered NIT with a tip, FE2 charged and

@@ -70,7 +70,7 @@
           <v-menu v-model="columnsMenu" :close-on-content-click="false" location="bottom end">
             <template #activator="{ props: menu }">
               <v-btn v-bind="menu" variant="tonal" color="secondary" prepend-icon="mdi-view-column-outline" block>
-                Columnas ({{ tableColumns.length }})
+                Columnas ({{ requestedColumns.length }})
               </v-btn>
             </template>
             <v-card min-width="280" max-width="360">
@@ -205,7 +205,7 @@
                 <td
                   v-for="(column, index) in tableColumns"
                   :key="column.key"
-                  :class="[isNumeric(column) ? 'text-end' : '', cellPadding?.class ?? '', ...cellClass(column, totals[column.key])]"
+                  :class="[isNumeric(column) ? 'text-end' : '', keepsFirstColumn && index === 0 ? 'total-label--fixed' : '', cellPadding?.class ?? '', ...cellClass(column, totals[column.key])]"
                 >
                   {{ totalCell(column, index) }}
                 </td>
@@ -698,10 +698,20 @@ const keepsOneLine = (column: ReportColumn): boolean =>
 // headers wrap ("Saldo costo unit." in two lines), so the balances fit beside the movement.
 const cellPadding = computed(() => (groupable.value ? undefined : { class: 'px-2' }))
 
+/**
+ * Columns the answer brings that the report does not define: one per product
+ * sold. The API does not sort by them, and there are many, so what names the
+ * row stays in sight while they scroll.
+ */
+const isDefined = (column: ReportColumn): boolean => !!definition.value?.columns.some(known => known.key === column.key)
+const keepsFirstColumn = computed(() => tableColumns.value.some(column => !isDefined(column)))
+
 const headers = computed(() =>
-  tableColumns.value.map(column => ({
+  tableColumns.value.map((column, index) => ({
     title: column.label,
     key: column.key,
+    sortable: isDefined(column),
+    fixed: keepsFirstColumn.value && index === 0,
     align: isNumeric(column) ? ('end' as const) : ('start' as const),
     nowrap: groupable.value && keepsOneLine(column),
   })),
@@ -1041,6 +1051,14 @@ onMounted(loadCatalog)
 .columns-list {
   max-height: 360px;
   overflow-y: auto;
+}
+
+/* The Total's label stays with the row names while the product columns scroll. */
+.total-label--fixed {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
 }
 
 /* Beside columns that never wrap, a detail would shrink to a word per line. */
