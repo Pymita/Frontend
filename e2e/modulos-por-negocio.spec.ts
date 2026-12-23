@@ -186,6 +186,7 @@ test('con todos los módulos lo fijo del menú cabe a 700 px y todo el menú a 9
   await expect(page.locator('.v-list-group__items')).not.toHaveClass(/expand-transition/)
   await expect(sidebarItem(page, 'Informes')).toBeInViewport()
   await expect(sidebarItem(page, 'Reservas')).toBeInViewport()
+  await expect(sidebarItem(page, 'Taller')).toBeInViewport()
   await expect(sidebarItem(page, 'Configuración')).toBeInViewport()
   await expect(sidebarItem(page, 'Cerrar sesión')).toBeInViewport()
   await expect.poll(fits).toBe(true)

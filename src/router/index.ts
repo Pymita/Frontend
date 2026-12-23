@@ -28,6 +28,9 @@ const Privacidad = () => import('../pages/Privacidad.vue')
 const Terminos = () => import('../pages/Terminos.vue')
 const ReservarEspacio = () => import('../pages/ReservarEspacio.vue')
 const Reservas = () => import('../pages/Reservas.vue')
+const Taller = () => import('../pages/Taller.vue')
+const OrdenTrabajo = () => import('../pages/OrdenTrabajo.vue')
+const Vehiculo = () => import('../pages/Vehiculo.vue')
 const Consignacion = () => import('../pages/Consignacion.vue')
 
 const storedUser = (): { must_change_password?: boolean } | null => {
@@ -115,6 +118,26 @@ export const routes: RouteRecordRaw[] = [
     name: 'Reservas',
     component: Reservas,
     meta: { requiresAuth: true, feature: 'reservations' }
+  },
+  {
+    path: '/taller',
+    name: 'Taller',
+    component: Taller,
+    meta: { requiresAuth: true, feature: 'workshop' }
+  },
+  {
+    path: '/taller/ordenes/:id',
+    name: 'OrdenTrabajo',
+    component: OrdenTrabajo,
+    props: route => ({ id: Number(route.params.id) }),
+    meta: { requiresAuth: true, feature: 'workshop' }
+  },
+  {
+    path: '/taller/vehiculos/:id',
+    name: 'Vehiculo',
+    component: Vehiculo,
+    props: route => ({ id: Number(route.params.id) }),
+    meta: { requiresAuth: true, feature: 'workshop' }
   },
   {
     path: '/consignacion',
@@ -344,6 +367,7 @@ export const setupRouterGuards = (router: any) => {
         expenses: '/gastos',
         recurring_billing: '/facturacion-automatica',
         reservations: '/reservas',
+        workshop: '/taller',
         consignment: '/consignacion',
       }
       const fallback = features.map(f => featureHome[f]).find(Boolean)

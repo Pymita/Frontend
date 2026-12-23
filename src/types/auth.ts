@@ -16,6 +16,7 @@ export type Feature =
   | 'reports'
   | 'recurring_billing'
   | 'reservations'
+  | 'workshop'
   | 'consignment'
 
 export const ALL_FEATURES: Feature[] = [
@@ -29,6 +30,7 @@ export const ALL_FEATURES: Feature[] = [
   'reports',
   'recurring_billing',
   'reservations',
+  'workshop',
   'consignment',
 ]
 
@@ -45,7 +47,7 @@ export const DEFAULT_EMPLOYEE_FEATURES: Feature[] = [
 ]
 
 /** Tipo de negocio: solo siembra los módulos, no se usa para decidir en runtime */
-export type BusinessType = 'restaurant' | 'billiard' | 'store' | 'recurring' | 'other'
+export type BusinessType = 'restaurant' | 'billiard' | 'store' | 'recurring' | 'workshop' | 'other'
 
 /**
  * How the company takes orders (Company::ORDER_MODES): what the screens offer,

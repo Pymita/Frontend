@@ -289,6 +289,7 @@ const MENU_GROUPS = ['Operación', 'Catálogo', 'Administración', 'Plataforma']
 const allMenuItems: MenuItem[] = [
   { title: 'Inicio', icon: 'mdi-view-dashboard', route: '/dashboard', feature: 'reports', group: 'Operación' },
   { title: 'Pedidos', icon: 'mdi-receipt-text', route: '/pedidos', feature: 'orders', group: 'Operación' },
+  { title: 'Taller', icon: 'mdi-car-wrench', route: '/taller', feature: 'workshop', group: 'Operación' },
   { title: 'Ventas', icon: 'mdi-cash-register', route: '/ventas', feature: 'reports', group: 'Operación' },
   { title: 'Mesas', icon: 'mdi-table-chair', route: '/mesas', feature: 'orders', group: 'Operación', tables: true },
   { title: 'Plano del salón', icon: 'mdi-floor-plan', route: '/plano', feature: 'orders', group: 'Operación', tables: true },
@@ -495,13 +496,17 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* Vuetify's nav list leaves 4px between items and 32px per section title:
-   with every module (Reservas and Consignación included) the whole menu must
-   still fit at 900px, and each item keeps its 30px. */
+/* Vuetify's nav list leaves 4px between items: with every module (Reservas,
+   Taller and Consignación included) the whole menu must still fit at 900px,
+   and each item keeps its 30px. The section titles (one overline line) take
+   24px, not 32, and the lists add no space of their own on top. */
 .v-navigation-drawer .v-list--nav .v-list-item:not(:only-child) {
   margin-bottom: 1px;
 }
-.v-navigation-drawer .v-list-subheader {
+.v-navigation-drawer .v-list--nav {
+  padding-top: 0;
+}
+.v-navigation-drawer .v-list--nav .v-list-subheader {
   min-height: 24px;
 }
 .v-list-item--active::before {
