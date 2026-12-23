@@ -740,6 +740,123 @@ export const cashCloseHtml = (
   </section>`
 }
 
+/** What a work order prints from (workshopService's WorkOrder, without importing the service here). */
+export interface PrintableWorkOrder {
+  code: string
+  status_label: string
+  plate: string | null
+  odometer: number | null
+  fuel_level: string | null
+  reported_problem: string
+  condition_notes: string | null
+  diagnosis: string | null
+  notes: string | null
+  received_items: { label: string; present: boolean }[]
+  inspection: { label: string; result: 'ok' | 'check' | 'replace' | null; note?: string | null }[]
+  promised_at: string | null
+  delivered_at: string | null
+  created_at: string | null
+  created_by: string | null
+  mechanic: { name: string } | null
+  vehicle_data: { description: string; color: string | null; vin: string | null; engine: string | null; fuel: string | null } | null
+  customer_data: { name: string; document_type: string | null; document_number: string | null; phone: string | null; email: string | null } | null
+  accounts: { items: { name: string; quantity: number; unit: string | null; total: number }[]; total: number; paid: number }[]
+  total: number
+  paid: number
+}
+
+const INSPECTION_RESULT: Record<string, string> = { ok: 'Bien', check: 'Revisar', replace: 'Cambiar' }
+
+/**
+ * The work order (Taller): at the reception the customer signs what came in
+ * and what was reported; at the delivery it also carries what was checked
+ * and the parts and labour with their total.
+ */
+export const workOrderHtml = (business: DocumentBusiness, order: PrintableWorkOrder): string => {
+  const customer = order.customer_data
+  const vehicle = order.vehicle_data
+  const lines = order.accounts.flatMap(account => account.items)
+  const checked = order.inspection.filter(point => point.result)
+  const balance = Math.max(0, order.total - order.paid)
+  const km = order.odometer === null ? null : `${order.odometer.toLocaleString('es-CO')} km`
+  return `
+  <section class="document">
+    ${header(business, 'ORDEN DE TRABAJO', order.code)}
+    <div class="box party">
+      <div class="party-grid">
+        <div>
+          ${partyRows([
+            ['CLIENTE', customer?.name],
+            customer?.document_number ? documentRow(customer.document_type, customer.document_number, 'CC') : ['DOCUMENTO', null],
+            ['TELÉFONO', customer?.phone],
+            ['CORREO', customer?.email],
+            ['RECIBIDO', order.created_at ? `${formatFullDateTime(order.created_at)}${order.created_by ? ` · ${order.created_by}` : ''}` : null],
+            ['ENTREGA PROMETIDA', order.promised_at ? formatFullDateTime(order.promised_at) : null],
+            ['ENTREGADO', order.delivered_at ? formatFullDateTime(order.delivered_at) : null],
+          ])}
+        </div>
+        <div>
+          ${partyRows([
+            ['PLACA', order.plate],
+            ['VEHÍCULO', vehicle?.description],
+            ['COLOR', vehicle?.color],
+            ['KILOMETRAJE', km],
+            ['COMBUSTIBLE', order.fuel_level],
+            ['VIN', vehicle?.vin],
+            ['MOTOR', vehicle?.engine],
+            ['MECÁNICO', order.mechanic?.name],
+            ['ESTADO', order.status_label],
+          ])}
+        </div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="label">LO QUE REPORTA EL CLIENTE:</div>
+      <div>${escape(order.reported_problem)}</div>
+      ${order.condition_notes ? `<div class="label subhead">ESTADO EN QUE LLEGA:</div><div>${escape(order.condition_notes)}</div>` : ''}
+      ${order.diagnosis ? `<div class="label subhead">DIAGNÓSTICO:</div><div>${escape(order.diagnosis)}</div>` : ''}
+    </div>
+    ${order.received_items.length ? `
+    <div class="box">
+      <div class="label">INVENTARIO DE RECEPCIÓN:</div>
+      <div class="columns">
+        ${[0, 1].map(column => `
+        <table class="compact"><tbody>
+          ${order.received_items.filter((_, index) => index % 2 === column).map(item =>
+            `<tr><td class="left">${escape(item.label)}</td><td class="right">${item.present ? 'Sí' : 'No'}</td></tr>`).join('')}
+        </tbody></table>`).join('')}
+      </div>
+    </div>` : ''}
+    ${checked.length ? `
+    <div class="box">
+      <table class="compact">
+        <thead><tr><th class="left">REVISIÓN</th><th class="left">RESULTADO</th><th class="left">NOTA</th></tr></thead>
+        <tbody>
+          ${checked.map(point => `<tr><td class="left">${escape(point.label)}</td><td class="left">${escape(INSPECTION_RESULT[point.result ?? ''] ?? '')}</td><td class="left">${escape(point.note ?? '')}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : ''}
+    ${lines.length ? `
+    <div class="box items">
+      <table>
+        <thead><tr><th class="left">REPUESTOS Y MANO DE OBRA</th><th class="right">CANTIDAD</th><th class="right">VALOR</th></tr></thead>
+        <tbody>
+          ${lines.map(line => `<tr><td class="left">${escape(line.name)}</td><td class="right">${escape(lineQuantity(line.quantity, line.unit))}</td><td class="right">${money(line.total)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="totals">
+        <div class="grand-total"><span>TOTAL:</span> <span>${money(order.total)}</span></div>
+        ${order.paid > 0 ? `<div><span>PAGADO:</span> <span>${money(order.paid)}</span></div><div><span>SALDO:</span> <span>${money(balance)}</span></div>` : ''}
+      </div>
+    </div>` : ''}
+    ${notesBox([
+      order.notes,
+      'El cliente autoriza la revisión del vehículo y declara que el inventario anterior corresponde a lo que entrega.',
+    ])}
+    ${footer('FIRMA DEL CLIENTE', 'RECIBIDO POR EL TALLER')}
+  </section>`
+}
+
 // Documento en blanco y negro: se imprime en cualquier impresora de oficina.
 const STYLES = `
   @page { size: letter; margin: 0; }
@@ -768,6 +885,7 @@ const STYLES = `
   .totals div { display: flex; justify-content: space-between; gap: 16px; margin: 2px 0; }
   .grand-total { font-weight: bold; font-size: 14px; }
   .son { margin: 4px 6px 8px; }
+  .subhead { margin-top: 6px; }
   .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; margin-top: 8px; }
   .compact td { padding: 3px 4px; }
   .notes { min-height: 22mm; }

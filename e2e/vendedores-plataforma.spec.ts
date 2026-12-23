@@ -262,6 +262,17 @@ test('una cuenta de prueba no cuenta en Novedades ni en Ventas hasta marcarla co
   await expect(sales.locator('tr', { hasText: name })).toContainText('$90.000')
 })
 
+/** A new workshop takes its orders by customer, as the API's preset: the form must not send tables instead. */
+test('nueva empresa de tipo Taller queda con pedidos por cliente', async ({ page }) => {
+  await loginUI(page, PLATFORM.email, PLATFORM.password)
+  await page.getByRole('button', { name: /Nueva empresa/ }).click()
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Nueva empresa' })
+  await field(page, 'Tipo de negocio').click()
+  await page.getByRole('option', { name: /Taller/ }).click()
+  await expect(dialog.getByLabel('Taller', { exact: true })).toBeChecked()
+  await expect(field(page, 'Cómo toma los pedidos')).toContainText('Con clientes')
+})
+
 /**
  * Los campos obligatorios de "Nueva empresa" se ven como tales al abrir el
  * formulario, no solo cuando falla el guardado.

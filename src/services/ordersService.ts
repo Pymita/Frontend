@@ -245,6 +245,8 @@ export interface Order {
     display_name: string;
   } | null;
   dining_table_id?: number | null;
+  /** The work order (Taller) this order is the account of: "OT-0007 · ABC123". */
+  work_order?: { id: number; code: string; plate: string | null } | null;
   customer_name: string;
   /** Mesero que tomó el pedido (null en pedidos antiguos o del sistema) */
   waiter?: string | null;
@@ -294,6 +296,8 @@ interface OrderFilters {
   open?: boolean;
   today?: boolean;
   dining_table_id?: number;
+  /** The accounts of one work order (Taller). */
+  work_order_id?: number;
   /** Creado desde / hasta (AAAA-MM-DD) */
   from?: string;
   to?: string;
