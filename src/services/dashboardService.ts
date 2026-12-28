@@ -16,6 +16,8 @@ export interface DashboardStats {
   sales_today: number;
   orders_month: number;
   sales_month: number;
+  /** What the segundos emisores sold this month: in no other figure. */
+  other_issuers_month?: number;
   /** The documents' part of sales_today / sales_month. */
   recurring_today: number;
   recurring_month: number;

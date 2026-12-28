@@ -211,6 +211,7 @@ interface CloseFigures {
   sales_total: number | null
   sales_count: number | null
   credit_sales: number | null
+  other_issuers?: number | null
   tips_total: number | null
   by_method: Record<string, { amount: number } | undefined>
   recurring_by_method: Partial<Record<string, number>>
@@ -232,6 +233,7 @@ const closeFigures = (close: CashSession): CloseFigures => ({
   sales_total: close.summary.sales_total,
   sales_count: close.summary.sales_count,
   credit_sales: close.summary.credit_sales?.total ?? null,
+  other_issuers: close.summary.other_issuers?.reduce((sum, issuer) => sum + issuer.total, 0) ?? null,
   tips_total: close.summary.tips_total,
   by_method: close.summary.by_method ?? {},
   recurring_by_method: close.summary.recurring_by_method ?? {},
@@ -264,6 +266,7 @@ const figureRows = (figures: CloseFigures, countedLabel: string): RowInput[] => 
     ['Ventas (sin propina)', moneyOrDash(figures.sales_total)],
     ['N.º de ventas', figures.sales_count === null ? '—' : String(figures.sales_count)],
     ...(figures.credit_sales ? [['Ventas a crédito (en Cartera)', money(figures.credit_sales)] as [string, string]] : []),
+    ...(figures.other_issuers ? [['Ventas de otros emisores', money(figures.other_issuers)] as [string, string]] : []),
     ['Propinas', moneyOrDash(figures.tips_total)],
     ...charged.sort(compareMethodKeys).map(method =>
       [`Cobros · ${closeMethodLabel(figures, method)}`, money(figures.by_method[method]?.amount ?? 0)] as [string, string]),

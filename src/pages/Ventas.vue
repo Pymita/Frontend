@@ -96,6 +96,30 @@
       </v-col>
     </v-row>
 
+    <!-- Segundo emisor: what another person sold is not in the totals above, and it is always said. -->
+    <v-alert
+      v-if="view !== 'cash' && (issuer || report?.summary.other_issuers?.length)"
+      type="info"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+      data-testid="other-issuers"
+    >
+      <div v-if="issuer" class="d-flex flex-wrap align-center ga-2">
+        <span class="flex-grow-1">Estás viendo las ventas de {{ issuer.name }}: son ingreso de esa persona, no de tu empresa.</span>
+        <v-btn size="small" variant="text" @click="showIssuer(null)">Ver las de mi empresa</v-btn>
+      </div>
+      <template v-else>
+        <div v-for="other in report?.summary.other_issuers ?? []" :key="other.id" class="d-flex flex-wrap align-center ga-2">
+          <span class="flex-grow-1">
+            Aparte, {{ other.name }} vendió {{ money(other.total) }} en
+            {{ other.count }} {{ other.count === 1 ? 'cuenta de cobro' : 'cuentas de cobro' }}. No suma en estos totales.
+          </span>
+          <v-btn size="small" variant="text" @click="showIssuer(other)">Ver sus ventas</v-btn>
+        </div>
+      </template>
+    </v-alert>
+
     <!-- Filtros -->
     <v-row dense>
       <v-col cols="6" md="2">
@@ -456,7 +480,7 @@
                 size="small"
                 variant="tonal"
                 :color="item.invoice_number ? 'primary' : 'secondary'"
-                :title="item.invoice_number ? 'Factura con consecutivo DIAN' : 'Sin resolución DIAN: se identifica con el número del pedido'"
+                :title="item.issuer ? `Cuenta de cobro de ${item.issuer}` : item.invoice_number ? 'Factura con consecutivo DIAN' : 'Sin resolución DIAN: se identifica con el número del pedido'"
               >
                 {{ item.invoice_number || `Pedido #${item.number}` }}
               </v-chip>
@@ -748,7 +772,14 @@ const filters = ref<SalesFilters>({
   user_id: null,
   q: '',
   origin: '',
+  issuer: null,
 })
+/** The segundo emisor whose sales the page shows instead of the company's; the filter only keeps the id. */
+const issuer = ref<{ id: number; name: string } | null>(null)
+const showIssuer = (chosen: { id: number; name: string } | null) => {
+  issuer.value = chosen
+  filters.value.issuer = chosen?.id ?? null
+}
 
 const report = ref<SalesReport | null>(null)
 const productReport = ref<ProductSalesReport | null>(null)
@@ -1014,7 +1045,7 @@ const printWithdrawal = (withdrawal: CashWithdrawal, session: CashSession) =>
 
 /** What the row's print button prints: the factura with a DIAN number, the comprobante without one. */
 const saleDocumentName = (sale: Sale): string =>
-  sale.invoice_number ? `la factura ${sale.invoice_number}` : `el comprobante ${sale.reference ?? `del pedido #${sale.number}`}`
+  sale.issuer ? `la cuenta de cobro ${sale.invoice_number}` : sale.invoice_number ? `la factura ${sale.invoice_number}` : `el comprobante ${sale.reference ?? `del pedido #${sale.number}`}`
 
 /** The sale as a letter document, as Pedidos prints it after charging. */
 const printSale = async (sale: Sale) => {

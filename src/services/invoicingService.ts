@@ -74,6 +74,42 @@ export interface DianResolution {
   valid_until: string | null
 }
 
+/**
+ * Segundo emisor: a natural person not obligated to invoice who sells their
+ * own products in this company, with a cuenta de cobro under their name.
+ */
+export interface SaleIssuer {
+  id: number
+  name: string
+  document_type: 'CC' | 'CE'
+  document_number: string
+  address: string | null
+  city: string | null
+  phone: string | null
+  /** Of their cuentas de cobro: "MR" numbers MR-1, MR-2… */
+  prefix: string
+  last_number: number
+  active: boolean
+  declared_at: string | null
+  declared_by: string | null
+  products: { id: number; name: string }[]
+  /** What they sold here this year */
+  year_sales: number
+}
+
+export interface SaleIssuerPayload {
+  name: string
+  document_type: 'CC' | 'CE'
+  document_number: string
+  address?: string | null
+  city?: string | null
+  phone?: string | null
+  prefix: string
+  active?: boolean
+  /** Required to create one: the admin declares the person is not obligated to invoice */
+  declared?: boolean
+}
+
 interface ApiEnvelope<T> {
   data: T
   message?: string
@@ -104,6 +140,24 @@ class InvoicingService {
   async checkElectronic(): Promise<{ settings: ElectronicInvoicingSettings & { resolutions: DianResolution[] }; message: string }> {
     const response = await api.post<ApiEnvelope<ElectronicInvoicingSettings & { resolutions: DianResolution[] }>>('/invoicing/electronic/check')
     return { settings: response.data.data, message: response.data.message ?? '' }
+  }
+
+  async issuers(): Promise<SaleIssuer[]> {
+    const response = await api.get<ApiEnvelope<SaleIssuer[]>>('/invoicing/issuers')
+    return response.data.data
+  }
+
+  async saveIssuer(id: number | null, payload: SaleIssuerPayload): Promise<{ issuers: SaleIssuer[]; message: string }> {
+    const response = id
+      ? await api.put<ApiEnvelope<SaleIssuer[]>>(`/invoicing/issuers/${id}`, payload)
+      : await api.post<ApiEnvelope<SaleIssuer[]>>('/invoicing/issuers', payload)
+    return { issuers: response.data.data, message: response.data.message ?? '' }
+  }
+
+  /** Leaves the issuer with exactly these products. */
+  async saveIssuerProducts(id: number, productIds: number[]): Promise<{ issuers: SaleIssuer[]; message: string }> {
+    const response = await api.put<ApiEnvelope<SaleIssuer[]>>(`/invoicing/issuers/${id}/products`, { product_ids: productIds })
+    return { issuers: response.data.data, message: response.data.message ?? '' }
   }
 
   async status(): Promise<ResolutionStatus> {

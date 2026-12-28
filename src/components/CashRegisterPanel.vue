@@ -149,6 +149,15 @@
                   <div v-if="shown.summary.credit_sales?.total" class="text-caption text-medium-emphasis" data-testid="cash-credit-sales">
                     {{ money(shown.summary.credit_sales.total) }} a crédito, en Cartera
                   </div>
+                  <!-- Segundo emisor: their money is in what was received, not in the company's sales. -->
+                  <div
+                    v-for="issuer in shown.summary.other_issuers ?? []"
+                    :key="issuer.id"
+                    class="text-caption text-medium-emphasis"
+                    data-testid="cash-other-issuer"
+                  >
+                    Aparte, {{ issuer.name }} vendió {{ money(issuer.total) }}
+                  </div>
                 </div>
                 <div>
                   <div class="text-caption text-medium-emphasis">Propinas</div>
