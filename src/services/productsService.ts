@@ -50,6 +50,8 @@ export interface Product {
   /** Consignación: the supplier who owns its units (set from Consignación, never from the product form) */
   consignor_id?: number | null;
   consignor?: { id: number; name: string } | null;
+  /** Segundo emisor: who sells it under their own name (set from Configuración, never from the product form) */
+  sale_issuer?: { id: number; name: string } | null;
 }
 
 /** `customer`: the customer's (or its segment's) list by itself; `seller`: the seller picks on the line; `both`. */

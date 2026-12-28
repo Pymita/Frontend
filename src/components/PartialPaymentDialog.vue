@@ -182,7 +182,7 @@ import MoneyField from './MoneyField.vue'
 const props = defineProps<{ modelValue: boolean; order: Order | null }>()
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  paid: [message: string, order: Order]
+  paid: [message: string, order: Order, separated: Order[]]
   failed: [message: string]
 }>()
 
@@ -292,7 +292,7 @@ const registrarPago = async () => {
 
   saving.value = true
   try {
-    const updated = await ordersService.recordPartialPayment(props.order.id, payload)
+    const { order: updated, separated } = await ordersService.recordPartialPayment(props.order.id, payload)
     emit('update:modelValue', false)
     emit(
       'paid',
@@ -300,6 +300,7 @@ const registrarPago = async () => {
         ? 'Cuenta saldada: pedido pagado por completo'
         : (payload.items ? 'Factura parcial registrada' : 'Abono registrado'),
       updated,
+      separated,
     )
   } catch (error) {
     emit('failed', errorMessage(error, 'No fue posible registrar el pago. Inténtalo de nuevo.'))

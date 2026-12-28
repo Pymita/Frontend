@@ -274,7 +274,7 @@
                       <template #prepend>
                         <v-icon>mdi-file-document-outline</v-icon>
                       </template>
-                      <v-list-item-title>Generar factura</v-list-item-title>
+                      <v-list-item-title>{{ documentAction(invoicedSales(item)) }}</v-list-item-title>
                     </v-list-item>
                     <v-list-item v-if="item.payment_status === 'paid' && canCharge" @click="openTipDialog(item)">
                       <template #prepend>
@@ -365,6 +365,7 @@
                             <td>
                               {{ orderItem.product_name }}
                               <span v-if="orderItem.variant" class="text-medium-emphasis"> ({{ orderItem.variant }})</span>
+                              <div v-if="orderItem.issuer" class="text-caption text-medium-emphasis">Vende {{ orderItem.issuer }}</div>
                             </td>
                             <td v-if="hasGuests(item)">
                               <v-chip size="x-small" :color="orderItem.guest_number ? 'primary' : undefined" variant="tonal">
@@ -476,6 +477,10 @@
                           <div v-if="item.invoice_number" class="d-flex justify-space-between text-caption text-medium-emphasis mt-1">
                             <span>Factura:</span>
                             <span>{{ item.invoice_number }}</span>
+                          </div>
+                          <div v-if="issuerDocuments(item)" class="d-flex justify-space-between text-caption text-medium-emphasis mt-1">
+                            <span>Cuenta de cobro:</span>
+                            <span>{{ issuerDocuments(item) }}</span>
                           </div>
                           <!-- Cuentas separadas: lo que debe cada persona (y su parte del tiempo). -->
                           <template v-if="hasBills(item)">
@@ -593,9 +598,18 @@
           <v-btn icon="mdi-close" variant="text" size="small" aria-label="Cerrar" @click="payDialog = false" />
         </v-card-title>
         <v-card-text>
+          <!-- Segundo emisor: one charge, two documents; anything finer needs the account separated. -->
+          <v-alert v-if="selectedOrder.mixed_sellers" type="info" variant="tonal" density="compact" class="mb-4">
+            <p class="mb-2">
+              Esta cuenta tiene productos que vende {{ otherSellers(selectedOrder) }}. Al cobrarla toda junta salen dos
+              documentos: el de tu empresa y una cuenta de cobro a nombre de {{ otherSellers(selectedOrder) }}. Para cobrar
+              por persona, con varias formas de pago o a crédito, sepárala primero.
+            </p>
+            <v-btn size="small" variant="tonal" :loading="saving" @click="separarCuenta">Separar la cuenta</v-btn>
+          </v-alert>
           <!-- La mesa separó la cuenta: se pregunta si pagan juntos o cada uno lo suyo. -->
           <v-btn-toggle
-            v-if="hasBills(selectedOrder)"
+            v-if="hasBills(selectedOrder) && !selectedOrder.mixed_sellers"
             v-model="payMode"
             mandatory
             density="compact"
@@ -758,7 +772,7 @@
               </v-col>
             </v-row>
             <v-btn
-              v-if="unusedSaleMethods.length"
+              v-if="unusedSaleMethods.length && !selectedOrder.mixed_sellers"
               variant="text"
               color="primary"
               size="small"
@@ -1398,6 +1412,7 @@ import {
   printedAtText,
   printedDocument,
   saleDocumentNumber,
+  ISSUER_NOTE,
   saleInvoiceHtml,
   taxRegimeText,
   timeLineDetail,
@@ -1456,6 +1471,13 @@ const billsOf = (order: Order | null | undefined) => order?.guest_bills ?? order
 
 /** Something to charge person by person: a split bill, or players who each pay the time. */
 const hasBills = (order: Order | null | undefined) => billsOf(order).length > 0;
+
+/** Segundo emisor: who else sells on this order ("" when it is all the company's). */
+const otherSellers = (order: Order | null | undefined): string =>
+  [...new Set((order?.items ?? []).map(item => item.issuer).filter(Boolean))].join(' y ');
+
+const issuerDocuments = (order: Order): string =>
+  (order.payments ?? []).map(payment => payment.issuer_document).filter(Boolean).join(', ');
 
 /** Cuántas personas numeradas tiene el pedido (los jugadores cuentan). */
 const guestsOf = (order: Order | null | undefined) =>
@@ -1935,7 +1957,7 @@ const canSellOnCredit = computed(() =>
 );
 // With other methods added, "A crédito" leaves the list (it never mixes) and so does each method already used.
 const chargeMethodOptions = computed(() =>
-  payMode.value === 'together' && canSellOnCredit.value && !extraLines.value.length
+  payMode.value === 'together' && canSellOnCredit.value && !extraLines.value.length && !otherSellers(selectedOrder.value)
     ? [...saleMethods.value, { value: 'credit', title: paymentMethodLabel('credit') }]
     : saleMethods.value.filter(method => payMode.value !== 'together' || !extraLines.value.some(line => line.method === method.value)),
 );
@@ -2134,7 +2156,7 @@ const openPayDialog = async (order: Order) => {
   payCustomerId.value = order.customer_id ?? null;
   payDueDate.value = '';
   newCustomerOpen.value = false;
-  payMode.value = hasBills(order) ? 'split' : 'together';
+  payMode.value = hasBills(order) && !order.mixed_sellers ? 'split' : 'together';
   guestTips.value = {};
   payDialog.value = true;
   if (!payMethod.value) {
@@ -2158,11 +2180,35 @@ const ticketAction = (print: () => void): MessageAction => ({ text: 'Imprimir ti
 const invoicedSales = (order: Order): OrderPayment[] =>
   (order.payments ?? []).filter(p => p.kind === 'sale' && (Number(p.sale_amount) > 0 || (p.items?.length ?? 0) > 0));
 
+/** A segundo emisor's sale has a cuenta de cobro, never a factura. */
+const documentAction = (sales: OrderPayment[]): string =>
+  sales.length && sales.every(sale => sale.issuer_document) ? 'Generar cuenta de cobro' : 'Generar factura';
+
 /** "Generar factura" of what a charge just sold: the sales that were not on the order before it. */
 const invoiceActions = (before: Order, after: Order): MessageAction[] => {
   const known = new Set((before.payments ?? []).map(p => p.id));
   const sales = invoicedSales(after).filter(p => !known.has(p.id));
-  return sales.length ? [{ text: 'Generar factura', run: () => printSaleInvoices(after, sales) }] : [];
+  return sales.length ? [{ text: documentAction(sales), run: () => printSaleInvoices(after, sales) }] : [];
+};
+
+/** The tickets of the other sellers charged with an account: each one is a sale with its own document. */
+const separatedActions = (separated: Order[]): MessageAction[] =>
+  separated.map(order => ({ text: `Tirilla de ${otherSellers(order)}`, run: () => printReceipt(order) }));
+
+/** Segundo emisor: their products go to an order of their own and this dialog keeps charging the company's. */
+const separarCuenta = async () => {
+  if (!selectedOrder.value) return;
+  saving.value = true;
+  try {
+    const { order, message } = await ordersService.separateSellers(selectedOrder.value.id);
+    await openPayDialog(order);
+    showMessage(message, 'success');
+    loadOrders();
+  } catch (error) {
+    showMessage(errorMessage(error, 'No fue posible separar la cuenta. Inténtalo de nuevo.'), 'error');
+  } finally {
+    saving.value = false;
+  }
 };
 
 /**
@@ -2177,7 +2223,7 @@ const confirmarCobro = async (withTip: boolean) => {
   const split = splitting.value;
   saving.value = true;
   try {
-    const { order: paid, message } = await ordersService.markPaid(order.id, {
+    const { order: paid, separated, message } = await ordersService.markPaid(order.id, {
       payment_method: payMethod.value,
       ...(split
         ? {
@@ -2194,6 +2240,7 @@ const confirmarCobro = async (withTip: boolean) => {
     });
     showMessage(credit || split ? message : withTip ? 'Pedido cobrado con propina' : 'Pedido cobrado', 'success', [
       ticketAction(() => printReceipt(paid)),
+      ...separatedActions(separated),
       ...invoiceActions(order, paid),
     ]);
     payDialog.value = false;
@@ -2225,7 +2272,7 @@ const cobrarPersona = async (guest: OrderGuest, withTip = false) => {
   const tip = withTip && tipEnabled.value ? guestTip(guest) : 0;
   saving.value = true;
   try {
-    const updated = await ordersService.recordPartialPayment(order.id, {
+    const { order: updated } = await ordersService.recordPartialPayment(order.id, {
       ...(items.length ? { items } : {}),
       // 0 is "Compartido": its products never close the time other players still owe.
       guest_number: guest.number ?? 0,
@@ -2343,7 +2390,9 @@ const buildTicket = (r: OrderReceipt, opts: TicketOptions = {}): string => {
             : '',
           `FACTURA DE VENTA No. ${r.invoice_number}`,
         ]
-      : [
+      : r.issuer_document
+        ? [center(`CUENTA DE COBRO No. ${r.issuer_document}`), ...wrapped(ISSUER_NOTE).map(center)]
+        : [
           center('COMPROBANTE DE VENTA'),
         ];
 
@@ -2403,6 +2452,10 @@ const buildTicket = (r: OrderReceipt, opts: TicketOptions = {}): string => {
       : [r.included_vat > 0 ? amountLine('IMPUESTO', r.included_vat) : '']),
     r.delivery_fee > 0 ? amountLine('DOMICILIO', r.delivery_fee) : '',
     ...totals,
+    // A bill still to be separated says who sells the rest of it.
+    ...(r.other_sellers?.length
+      ? [line, ...r.other_sellers.flatMap(seller => wrapped(`De esta cuenta, ${money(seller.total)} los vende ${seller.name} con su propio documento.`))]
+      : []),
     ...(notes.length ? [line, 'OBSERVACIONES:', ...notes] : []),
     line,
     center(opts.preBill ? '** GRACIAS POR SU VISITA **' : '** GRACIAS POR SU COMPRA **'),
@@ -2430,7 +2483,7 @@ const printReceipt = async (order: Order) => {
   if (!win) return;
   try {
     const r = await ordersService.receipt(order.id);
-    fillPrintWindow(win, r.invoice_number || orderLabel({ ...order, number: r.number }), buildTicket(r), r.business.logo_url);
+    fillPrintWindow(win, r.invoice_number || r.issuer_document || orderLabel({ ...order, number: r.number }), buildTicket(r), r.business.logo_url);
   } catch (error) {
     win.cancel();
     showMessage(errorMessage(error, 'No fue posible generar la factura. Inténtalo de nuevo.'), 'error');
@@ -2454,10 +2507,11 @@ const printGuestReceipt = async (order: Order, guest: OrderGuest) => {
  * Pago parcial: cuando cierra la cuenta, el mensaje ofrece la tirilla como el
  * cobro completo; una venta por productos ofrece su factura, un abono nada.
  */
-const onPartialPaid = (message: string, order: Order) => {
+const onPartialPaid = (message: string, order: Order, separated: Order[]) => {
   const before = selectedOrder.value ?? order;
   showMessage(message, 'success', [
     ...(order.payment_status === 'paid' ? [ticketAction(() => printReceipt(order))] : []),
+    ...separatedActions(separated),
     ...invoiceActions(before, order),
   ]);
   loadOrders();

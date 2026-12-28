@@ -79,6 +79,8 @@ export interface Sale {
   document_status?: 'pending' | 'partial' | 'paid'
   /** The DIAN number, or CC-n for a cuenta de cobro. */
   invoice_number: string | null
+  /** Segundo emisor who sold it; `invoice_number` is then their cuenta de cobro. */
+  issuer?: string | null
   invoicing_resolution: string | null
   /** When the sale counts: the charge of an order, the issue of a document. */
   paid_at: string | null
@@ -103,6 +105,15 @@ export interface SalesSummary {
   /** POS sales only: documents have no payment method. */
   by_payment_method: Partial<Record<SaleMethod, number>>
   by_origin: Record<SaleOrigin, { count: number; total: number }>
+  /** What each segundo emisor sold in the same dates: theirs, never in `total`. */
+  other_issuers?: IssuerSales[]
+}
+
+export interface IssuerSales {
+  id: number
+  name: string
+  count: number
+  total: number
 }
 
 export interface SalesFilters {
@@ -112,6 +123,8 @@ export interface SalesFilters {
   user_id?: number | null
   q?: string
   origin?: SaleOrigin | ''
+  /** The sales of one segundo emisor instead of the company's */
+  issuer?: number | null
 }
 
 export interface SalesReport {
@@ -184,6 +197,7 @@ const cleanFilters = (filters: SalesFilters): Record<string, string | number> =>
   if (filters.user_id) params.user_id = filters.user_id
   if (filters.q?.trim()) params.q = filters.q.trim()
   if (filters.origin) params.origin = filters.origin
+  if (filters.issuer) params.issuer = filters.issuer
   return params
 }
 
@@ -261,6 +275,8 @@ export interface CashSession {
     sales_count: number | null
     /** Part of the sales charged on credit: owed in Cartera, never in the drawer. Null on older closes. */
     credit_sales: { count: number; total: number } | null
+    /** What the segundos emisores sold: in the money received, never in sales_total. Null on older closes. */
+    other_issuers?: IssuerSales[] | null
     orders_count: number | null
     tips_total: number | null
     order_abonos: number | null
@@ -284,6 +300,7 @@ export interface CashPeriodTotals {
   sales_count: number | null
   /** Sales on credit of the period's closes (in sales_total, never received); null when no close has the figure. */
   credit_sales: number | null
+  other_issuers?: number | null
   tips_total: number | null
   order_abonos: number | null
   by_method: Record<string, { count: number; amount: number; tips: number }>

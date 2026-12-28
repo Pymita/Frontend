@@ -30,6 +30,8 @@ export interface OrderPayment {
   items: { order_item_id: number; quantity: number }[] | null;
   /** Consecutivo DIAN de esta venta; null en abonos o sin resolución */
   invoice_number?: string | null;
+  /** Segundo emisor: el número de su cuenta de cobro ("MR-12") */
+  issuer_document?: string | null;
   /** Secuencia del pago dentro del pedido (la n en #pedido-n) */
   invoice_sequence?: number | null;
   /** Etiqueta amigable #<número del pedido>-n; null en un abono antes del primer cobro */
@@ -80,6 +82,8 @@ export interface OrderItem {
   variant?: string | null;
   /** Cuentas separadas: persona de la mesa (null = compartido) */
   guest_number?: number | null;
+  /** Segundo emisor: who sells this line under their own name; null for the company */
+  issuer?: string | null;
 }
 
 /** Resumen por persona cuando la mesa separó la cuenta (prorrateado como el cobro por ítems). */
@@ -174,6 +178,11 @@ export interface OrderReceipt {
     valid_until: string | null
   } | null
   invoice_number: string | null
+  /** Segundo emisor: this sale is theirs, so `business` carries their data and it is their cuenta de cobro. */
+  issuer?: { name: string; document_type: string; document_number: string; address: string | null; city: string | null; phone: string | null } | null
+  issuer_document?: string | null
+  /** What other sellers have on a bill still to be separated. */
+  other_sellers?: { name: string; total: number }[]
   /** Número del pedido; null mientras no se ha cobrado nada */
   number?: number | null
   paid_at: string | null
@@ -282,11 +291,18 @@ export interface Order {
   paid_at?: string;
   /** The taxes the total includes, one per tax (prices include them) */
   taxes?: TaxBreakdownLine[];
+  /** It has products of more than one seller (segundo emisor): charged, it becomes one sale for each */
+  mixed_sellers?: boolean;
 }
 
 interface ApiResponse<T> {
   data: T;
   message: string;
+}
+
+/** `separated`: the orders of other sellers that left this one, each with its own document */
+interface SeparableResponse extends ApiResponse<Order> {
+  separated?: Order[];
 }
 
 interface OrderFilters {
@@ -359,14 +375,20 @@ export const ordersService = {
       /** Due date of a credit sale (AAAA-MM-DD); without it the API uses the customer's next cutoff. */
       due_date?: string | null;
     } = {},
-  ): Promise<{ order: Order; message: string }> {
-    const response = await api.post<ApiResponse<Order>>(`/orders/${id}/pay`, {
+  ): Promise<{ order: Order; separated: Order[]; message: string }> {
+    const response = await api.post<SeparableResponse>(`/orders/${id}/pay`, {
       ...(payload.payments?.length ? { payments: payload.payments } : payload.payment_method ? { payment_method: payload.payment_method } : {}),
       // Se manda también el 0: si el pedido traía propina, "sin propina" la quita.
       ...(payload.tip !== undefined ? { tip: payload.tip } : {}),
       ...(payload.customer_id ? { customer_id: payload.customer_id } : {}),
       ...(payload.due_date ? { due_date: payload.due_date } : {}),
     });
+    return { order: response.data.data, separated: response.data.separated ?? [], message: response.data.message };
+  },
+
+  /** «Separar la cuenta»: what a segundo emisor sells goes to an order of its own, to charge each as wanted. */
+  async separateSellers(id: number): Promise<{ order: Order; message: string }> {
+    const response = await api.post<SeparableResponse>(`/orders/${id}/separate-sellers`);
     return { order: response.data.data, message: response.data.message };
   },
 
@@ -402,9 +424,9 @@ export const ordersService = {
     return response.data.data;
   },
 
-  async recordPartialPayment(id: number, payload: PartialPaymentPayload): Promise<Order> {
-    const response = await api.post<ApiResponse<Order>>(`/orders/${id}/partial-payment`, payload);
-    return response.data.data;
+  async recordPartialPayment(id: number, payload: PartialPaymentPayload): Promise<{ order: Order; separated: Order[] }> {
+    const response = await api.post<SeparableResponse>(`/orders/${id}/partial-payment`, payload);
+    return { order: response.data.data, separated: response.data.separated ?? [] };
   },
 
   /** Pendiente, En preparación, Listo o Entregado: needs "Cambiar estado de pedidos". */

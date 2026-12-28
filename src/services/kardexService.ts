@@ -230,6 +230,8 @@ export interface BalanceReport {
   assets: {
     /** What orders and automatic-billing abonos collected, minus what was paid. */
     cash: number
+    /** Charged by the segundos emisores: theirs, so not in `cash`. */
+    other_issuers_cash?: number
     /** The part of cash that came in as abonos of automatic billing, by payment method. */
     billing_abonos: { total: number; by_method: Partial<Record<PaymentMethod, number>> }
     /** What customers still owe on issued documents: the cartera. */
@@ -289,6 +291,8 @@ export interface IncomeStatement {
   /** Orders charged plus automatic-billing documents issued (abonos never). */
   sales: number
   sales_by_origin: Record<SaleOrigin, number>
+  /** What the segundos emisores sold: in no figure of the statement. */
+  other_issuers?: { id: number; name: string; count: number; total: number }[]
   cost_of_sales: number
   gross_profit: number
   gross_margin: number

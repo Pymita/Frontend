@@ -387,8 +387,11 @@ const taxDetailBox = (taxes: TaxBreakdownLine[]): string =>
       </table>
     </div>`
 
-/** What a POS sale document is numbered with: its DIAN number, or its `#<order>-<n>` reference without one. */
-export const saleDocumentNumber = (sale: OrderReceipt): string => sale.invoice_number || sale.sale?.reference || ''
+/** What a POS sale document is numbered with: its DIAN number, a segundo emisor's own, or its `#<order>-<n>` reference without one. */
+export const saleDocumentNumber = (sale: OrderReceipt): string => sale.invoice_number || sale.issuer_document || sale.sale?.reference || ''
+
+/** On every cuenta de cobro of a segundo emisor: why it is not a factura, as they declared it. */
+export const ISSUER_NOTE = 'Persona natural no obligada a facturar ni responsable de IVA'
 
 /**
  * One POS sale (`GET /orders/{id}/receipt?payment=`) as a letter document:
@@ -399,6 +402,11 @@ export const saleDocumentNumber = (sale: OrderReceipt): string => sale.invoice_n
  */
 export const saleInvoiceHtml = (business: DocumentBusiness, sale: OrderReceipt): string => {
   const isInvoice = !!sale.invoice_number
+  const issuer = sale.issuer
+  // A segundo emisor's sale is headed by that person: their name and ID, never the company's.
+  const seller: DocumentBusiness = issuer
+    ? { legal_name: issuer.name, trade_name: sale.business.legal_name, address: issuer.address, city: issuer.city, phone: issuer.phone }
+    : business
   const value = Number(sale.total) - Number(sale.tip || 0)
   const lines = sale.items.map(item => ({ ...item, tax: item.tax_label || (item.tax_rate > 0 ? `${item.tax_rate}%` : '—') }))
   if (sale.time_amount && sale.time_amount > 0) {
@@ -410,7 +418,7 @@ export const saleInvoiceHtml = (business: DocumentBusiness, sale: OrderReceipt):
 
   return `
   <section class="document">
-    ${header(business, isInvoice ? 'FACTURA DE VENTA' : 'COMPROBANTE DE VENTA', saleDocumentNumber(sale), isInvoice ? sale.resolution : null)}
+    ${header(seller, isInvoice ? 'FACTURA DE VENTA' : issuer ? 'CUENTA DE COBRO' : 'COMPROBANTE DE VENTA', saleDocumentNumber(sale), isInvoice ? sale.resolution : null)}
     <div class="box party">
       <div class="party-grid">
         <div>
@@ -461,7 +469,7 @@ export const saleInvoiceHtml = (business: DocumentBusiness, sale: OrderReceipt):
     </div>
     ${taxDetailBox(sale.taxes ?? [])}
     <div class="son"><span class="label">SON:</span> ${escape(amountInWords(value))}</div>
-    ${notesBox([business.document_notes, ...bankAccountNotes(sale.payment_methods_detail)])}
+    ${notesBox([issuer ? ISSUER_NOTE : business.document_notes, ...bankAccountNotes(sale.payment_methods_detail)])}
     ${footer('RECIBIDO / CLIENTE', 'ATENDIÓ')}
   </section>`
 }
@@ -749,6 +757,7 @@ export const cashCloseHtml = (
                 ? [
                     ['Ventas (sin propina)', summary.sales_total],
                     ...(summary.credit_sales?.total ? [['Ventas a crédito (en Cartera)', summary.credit_sales.total] as [string, number]] : []),
+                    ...(summary.other_issuers ?? []).map(issuer => [`Vendió ${issuer.name} (otro emisor)`, issuer.total] as [string, number]),
                     ['Propinas', summary.tips_total],
                     ['Abonos a cuentas abiertas', summary.order_abonos],
                   ] as [string, number | null][]

@@ -546,6 +546,9 @@
       <v-col cols="12">
         <ElectronicInvoicingSettings />
       </v-col>
+      <v-col cols="12">
+        <SaleIssuers />
+      </v-col>
     </v-row>
 
     <!-- Dialog tipo de documento -->
@@ -772,6 +775,7 @@ import kardexService, { type DocumentType, type Tax, type TaxPayload, type Withh
 import { taxAddsToCost, taxRateLabel } from '../utils/taxes'
 import invoicingService, { type InvoicingResolution, type ResolutionStatus } from '../services/invoicingService'
 import ElectronicInvoicingSettings from '../components/ElectronicInvoicingSettings.vue'
+import SaleIssuers from '../components/SaleIssuers.vue'
 import LockableButton from '../components/LockableButton.vue'
 import TicketPrinterSettings from '../components/TicketPrinterSettings.vue'
 import BusinessDataForm from '../components/BusinessDataForm.vue'

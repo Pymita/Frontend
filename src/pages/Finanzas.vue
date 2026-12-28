@@ -54,6 +54,12 @@
                   <td class="text-right text-caption text-medium-emphasis">{{ money(income.sales_by_origin.recurring) }}</td>
                 </tr>
               </template>
+              <!-- Segundo emisor: another person's income, said here so nobody thinks it is missing. -->
+              <tr v-for="issuer in income.other_issuers ?? []" :key="issuer.id">
+                <td colspan="2" class="pl-12 text-caption text-medium-emphasis">
+                  No incluye {{ money(issuer.total) }} que vendió {{ issuer.name }}: es ingreso de esa persona
+                </td>
+              </tr>
               <tr>
                 <td class="pl-8 text-medium-emphasis">(−) Costo de ventas (kardex)</td>
                 <td class="text-right">{{ money(income.cost_of_sales) }}</td>
@@ -116,6 +122,11 @@
                 <td colspan="2" class="pl-12 text-caption text-medium-emphasis">
                   Incluye {{ money(balance.assets.billing_abonos.total) }} de abonos de facturación automática
                   <span v-if="billingAbonosByMethod">({{ billingAbonosByMethod }})</span>
+                </td>
+              </tr>
+              <tr v-if="balance.assets.other_issuers_cash">
+                <td colspan="2" class="pl-12 text-caption text-medium-emphasis">
+                  No incluye {{ money(balance.assets.other_issuers_cash) }} que cobraron otros emisores: es dinero de ellos
                 </td>
               </tr>
               <tr v-if="showReceivables">

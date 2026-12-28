@@ -506,6 +506,12 @@ const stockStat = computed(() => ({
   }
 }))
 
+// What a segundo emisor sold is another person's income: out of these figures, and said.
+const salesSubtitle = computed(() => {
+  const others = dashStats.value.other_issuers_month ?? 0
+  return `${money(dashStats.value.sales_month)} este mes${others > 0 ? `, sin ${money(others)} de otros emisores` : ''}`
+})
+
 // Sales (orders + documents) and the cartera; stock only with inventory.
 const recurringStats = computed(() => {
   const receivables = dashStats.value.receivables
@@ -513,7 +519,7 @@ const recurringStats = computed(() => {
     {
       title: 'Ventas hoy',
       value: money(dashStats.value.sales_today),
-      subtitle: `${money(dashStats.value.sales_month)} este mes`,
+      subtitle: salesSubtitle.value,
       trend: {
         icon: 'mdi-cash',
         text: takesOrders.value ? 'Pedidos y facturación' : 'Facturación automática',
@@ -556,7 +562,7 @@ const stats = computed(() => recurringBilling.value ? recurringStats.value : [
   {
     title: 'Ventas hoy',
     value: money(dashStats.value.sales_today),
-    subtitle: `${money(dashStats.value.sales_month)} este mes`,
+    subtitle: salesSubtitle.value,
     trend: { icon: 'mdi-cash', text: 'Ventas pagadas', color: 'success' }
   },
   {
